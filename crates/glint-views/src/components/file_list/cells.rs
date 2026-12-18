@@ -385,26 +385,35 @@ impl FileList {
         let mut read = self.read_row(&row, cx);
         let name_cell = self.name_cell(&row, &mut read, cx);
 
-        // The row's highlight: a rounded fill inside the line (hover, selection, the folder files will drop into),
-        // holding the cells. The line around it is what is clicked, named and measured.
+        // Flat themes (such as FilePilot) use near-full-width rows with sharper corners, crisp selection borders,
+        // and high-contrast white text across all columns of an active selected row. Text still begins at 12 px
+        // (`inset + 1 px border + inner_px == 12 px`) so columns stay aligned with the header.
+        let flat = !t.aurora;
+        let row_radius = if flat { px(3.) } else { theme::size::RADIUS_ROW };
+        let inner_px = if flat { px(9.) } else { px(5.) };
+        let active_selected = selected && !frame.inactive;
+        let row_text_color = if flat && active_selected {
+            t.primary_foreground
+        } else {
+            t.foreground
+        };
         let fill = row_start()
             .id(("file-row-fill", i))
             .relative()
             .size_full()
             .min_w_0()
-            // With the line's inset and the border, text starts 12 px in: under the header's.
-            .px(px(5.))
+            .px(inner_px)
             .gap(space(3.))
-            .rounded(theme::size::RADIUS_ROW)
+            .rounded(row_radius)
             .border_1()
             .border_color(hsla(0., 0., 0., 0.))
             .text_size(theme::size::SM)
-            .text_color(t.foreground)
-            .when(row.fill == Fill::Easing, |fill| {
+            .text_color(row_text_color)
+            .when(!flat && row.fill == Fill::Easing, |fill| {
                 fill.child(super::calm::easing_fill(
                     ("file-row-select", (frame.fresh_turn << 24) | i),
                     theme::selected_fill(cx, false),
-                    theme::size::RADIUS_ROW,
+                    row_radius,
                 ))
             })
             .child(name_cell);
@@ -447,6 +456,8 @@ impl FileList {
         // over (see `drop_path`) is tinted and outlined.
         let dim = is_dim(entry, frame.cut.contains(&entry.path));
         let dragged = frame.dragging.contains(&entry.path);
+        let inset = if row.t.aurora { INSET } else { px(2.) };
+        let wash_radius = if row.t.aurora { theme::size::RADIUS_ROW } else { px(3.) };
         let mut line = div()
             .id(("file-row", i))
             .role(Role::ListBoxOption)
@@ -466,7 +477,7 @@ impl FileList {
             .w_full()
             .h(frame.row_height)
             .flex_none()
-            .px(INSET)
+            .px(inset)
             .py(px(1.))
             // The label's wash: a rounded fill inside the line, as the highlight is, and drawn before it, so the
             // pointer's fill lies over it. A selected row and the folder dropped on show their one fill alone:
@@ -482,9 +493,9 @@ impl FileList {
                             .absolute()
                             .top(px(1.))
                             .bottom(px(1.))
-                            .left(INSET)
-                            .right(INSET)
-                            .rounded(theme::size::RADIUS_ROW)
+                            .left(inset)
+                            .right(inset)
+                            .rounded(wash_radius)
                             .bg(label.wash)
                             .test_support()
                     }),
@@ -543,7 +554,7 @@ impl FileList {
         let renaming = frame.renaming.as_deref() == Some(entry.path.as_path());
         let mark = match self.look_of(frame, entry, cx) {
             Some(look) => {
-                if glint_model::file_types::is_shell_icon(entry) {
+                if look.is_icon() || glint_model::file_types::is_shell_icon(entry) {
                     icon_square(&look, kind, frame.box_px, frame.box_px, false, cx).into_any_element()
                 } else {
                     thumbnail_square(&look, kind, frame.box_px, frame.box_px, false, cx).into_any_element()
@@ -766,6 +777,11 @@ fn status_marks(mut name_cell: Stateful<Div>, row: &RowCtx) -> Stateful<Div> {
 fn track_cells(mut fill: Stateful<Div>, row: &RowCtx, read: &RowRead, text: &RowText) -> Stateful<Div> {
     let RowCtx { frame, entry, i, t, .. } = *row;
     let (media, marked) = (&read.media, read.marked.as_ref());
+    let muted = if !t.aurora && row.selected && !frame.inactive {
+        t.primary_foreground
+    } else {
+        t.muted_foreground
+    };
     for track in &frame.tracks {
         fill = match *track {
             Track::Name => fill,
@@ -789,7 +805,7 @@ fn track_cells(mut fill: Stateful<Div>, row: &RowCtx, read: &RowRead, text: &Row
                     where_track(div().id(("file-list-where-cell", i)))
                         .truncate()
                         .text_size(theme::size::XS)
-                        .text_color(t.muted_foreground)
+                        .text_color(muted)
                         .child(isolate(place))
                         .tooltip(move |window, cx| tooltip_under(title.clone(), window, cx)),
                 )
@@ -801,16 +817,17 @@ fn track_cells(mut fill: Stateful<Div>, row: &RowCtx, read: &RowRead, text: &Row
                     text.date_text.clone(),
                     (entry.modified, frame.source.recycled()),
                     text.hot,
+                    muted,
                     t,
                 ),
-                ColumnId::Type => text_cell(width, type_label(entry), false, t),
+                ColumnId::Type => text_cell(width, type_label(entry), false, muted),
                 // What photos, videos and songs say about themselves, empty until read.
                 ColumnId::Taken => taken_cell(i, width, media, t),
-                ColumnId::Dimensions => text_cell(width, media.dimensions.clone(), false, t),
-                ColumnId::Duration => text_cell(width, media.duration.clone(), true, t),
-                ColumnId::Artist => said_cell(("file-list-artist", i), width, media.artist.clone(), t),
-                ColumnId::Album => said_cell(("file-list-album", i), width, media.album.clone(), t),
-                ColumnId::Size => size_cell(width, text.size_text.clone(), text.percent, t),
+                ColumnId::Dimensions => text_cell(width, media.dimensions.clone(), false, muted),
+                ColumnId::Duration => text_cell(width, media.duration.clone(), true, muted),
+                ColumnId::Artist => said_cell(("file-list-artist", i), width, media.artist.clone(), muted),
+                ColumnId::Album => said_cell(("file-list-album", i), width, media.album.clone(), muted),
+                ColumnId::Size => size_cell(width, text.size_text.clone(), text.percent, muted, t),
                 // The marks', drawn only for an item whose marks are read and not empty.
                 ColumnId::Label => label_cell(i, width, marked, t),
                 // `box_px` is 1.25 rem: the text size's rem, for the chips' estimated widths.
@@ -835,22 +852,24 @@ fn row_state(fill: Stateful<Div>, row: &RowCtx, cx: &App) -> Stateful<Div> {
     } = *row;
     // The item the keyboard is on, in the pane the keyboard is in.
     let current = focused && !frame.inactive;
+    let flat = !t.aurora;
     let mut fill = if row.fill == Fill::Dropping {
         // The folder the files will go into: tinted and outlined.
         fill.bg(t.primary.opacity(0.20)).border_color(t.primary)
     } else if selected {
         if frame.inactive {
-            // The pane the keyboard isn't in: a quiet gray, as an unfocused window shows it.
+            // The pane the keyboard isn't in: a quiet tone, as an unfocused window shows it.
             fill.bg(t.selected_inactive)
         } else {
             let over = theme::selected_fill(cx, true);
-            if row.fill == Fill::Easing {
+            let fill = if !flat && row.fill == Fill::Easing {
                 // Just selected: its fill (drawn first, under the text) fades in rather than switching on.
                 fill.hover(move |style| style.bg(over))
             } else {
                 fill.bg(theme::selected_fill(cx, false))
                     .hover(move |style| style.bg(over))
-            }
+            };
+            if flat { fill.border_color(t.ring) } else { fill }
         }
     } else {
         let over = t.accent;
@@ -859,7 +878,7 @@ fn row_state(fill: Stateful<Div>, row: &RowCtx, cx: &App) -> Stateful<Div> {
     // The keyboard's place when it isn't plain from the selection: on an item that isn't selected, or on
     // one of several that are.
     if current && (!selected || frame.selected.len() > 1) {
-        fill = fill.border_color(t.primary.opacity(0.7));
+        fill = fill.border_color(if flat { t.primary } else { t.primary.opacity(0.7) });
     }
     fill
 }

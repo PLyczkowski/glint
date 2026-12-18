@@ -161,7 +161,7 @@ pub(super) fn note_mark(i: usize, comment: SharedString, t: &Tokens) -> impl Int
 /// The Label column: a pill with the label's name on its wash, a dot of its color at its start; empty for none.
 pub(super) fn label_cell(i: usize, width: Pixels, marked: Option<&RowMarks>, t: &Tokens) -> AnyElement {
     let Some(label) = marked.and_then(|marked| marked.label.as_ref()) else {
-        return text_cell(width, String::new(), false, t);
+        return text_cell(width, String::new(), false, t.muted_foreground);
     };
     let name = SharedString::from(label.name.clone());
     row_start()
@@ -203,7 +203,7 @@ pub(super) fn label_cell(i: usize, width: Pixels, marked: Option<&RowMarks>, t: 
 /// in the tooltip.
 pub(super) fn tags_cell(i: usize, width: Pixels, marked: Option<&RowMarks>, rem: f32, t: &Tokens) -> AnyElement {
     let Some(marked) = marked.filter(|marked| !marked.tags.is_empty()) else {
-        return text_cell(width, String::new(), false, t);
+        return text_cell(width, String::new(), false, t.muted_foreground);
     };
     let tags = &marked.tags;
     let fit = chips_fit(tags, f32::from(width), rem);
@@ -257,7 +257,7 @@ pub(super) fn tags_cell(i: usize, width: Pixels, marked: Option<&RowMarks>, rem:
 /// The Comment column: the comment's first line, cut with an ellipsis; the whole comment is the tooltip.
 pub(super) fn comment_cell(i: usize, width: Pixels, marked: Option<&RowMarks>, t: &Tokens) -> AnyElement {
     let Some(comment) = marked.and_then(|marked| marked.comment.clone()) else {
-        return text_cell(width, String::new(), false, t);
+        return text_cell(width, String::new(), false, t.muted_foreground);
     };
     let first = SharedString::from(first_line(&comment).to_string());
     let tip = comment.clone();

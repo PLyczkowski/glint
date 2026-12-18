@@ -141,13 +141,13 @@ pub(super) fn group_header(header: &GroupHeader, index: usize, height: Rems, t: 
 }
 
 /// A plain column cell: a clipped line of small muted text; numbers that compare by their ends sit at the end.
-pub(super) fn text_cell(width: Pixels, text: String, end: bool, t: &Tokens) -> AnyElement {
+pub(super) fn text_cell(width: Pixels, text: String, end: bool, color: gpui_kit::Hsla) -> AnyElement {
     let cell = div()
         .w(width)
         .flex_none()
         .truncate()
         .text_size(theme::size::XS)
-        .text_color(t.muted_foreground);
+        .text_color(color);
     let cell = if end { cell.text_end() } else { cell.text_start() };
     cell.child(isolate(text)).into_any_element()
 }
@@ -181,7 +181,7 @@ pub(super) fn taken_cell(i: usize, width: Pixels, media: &MediaCells, t: &Tokens
 }
 
 /// A plain text a file says (its artist, its album), with the text itself as its tooltip for when it is cut.
-pub(super) fn said_cell(id: (&'static str, usize), width: Pixels, text: String, t: &Tokens) -> AnyElement {
+pub(super) fn said_cell(id: (&'static str, usize), width: Pixels, text: String, color: gpui_kit::Hsla) -> AnyElement {
     let cell = div()
         .id(id)
         .w(width)
@@ -189,7 +189,7 @@ pub(super) fn said_cell(id: (&'static str, usize), width: Pixels, text: String, 
         .truncate()
         .text_start()
         .text_size(theme::size::XS)
-        .text_color(t.muted_foreground);
+        .text_color(color);
     if text.is_empty() {
         return cell.test_support().into_any_element();
     }
@@ -208,6 +208,7 @@ pub(super) fn date_cell(
     text: SharedString,
     title: (i64, bool),
     hot: bool,
+    color: gpui_kit::Hsla,
     t: &Tokens,
 ) -> AnyElement {
     row_start()
@@ -217,7 +218,7 @@ pub(super) fn date_cell(
         .gap(space(1.5))
         .overflow_hidden()
         .text_size(theme::size::XS)
-        .text_color(t.muted_foreground)
+        .text_color(color)
         .when(hot, |this| {
             this.child(
                 div()
@@ -236,7 +237,7 @@ pub(super) fn date_cell(
 }
 
 /// The size: at the end of its cell, over a bar showing its share of the biggest here.
-pub(super) fn size_cell(width: Pixels, text: String, percent: u32, t: &Tokens) -> AnyElement {
+pub(super) fn size_cell(width: Pixels, text: String, percent: u32, color: gpui_kit::Hsla, t: &Tokens) -> AnyElement {
     let bar = (percent > 0).then(|| {
         let bar = div()
             .absolute()
@@ -259,7 +260,7 @@ pub(super) fn size_cell(width: Pixels, text: String, percent: u32, t: &Tokens) -
         .rounded(theme::size::RADIUS_SM)
         .px(space(1.))
         .text_size(theme::size::XS)
-        .text_color(t.muted_foreground)
+        .text_color(color)
         .children(bar)
         .child(div().relative().truncate().child(text))
         .into_any_element()
