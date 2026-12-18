@@ -486,6 +486,16 @@ impl SettingsView {
                 t,
             )
             .into_any_element(),
+            Self::flag(
+                "focus-new-tab",
+                t!("Switch to newly opened tab"),
+                Some(t!(
+                    "Focus the new tab immediately when opening a folder in a new tab (such as middle-click)"
+                )),
+                s.startup.focus_new_tab,
+                |s, v| s.startup.focus_new_tab = v,
+                t,
+            ),
         ]
     }
 

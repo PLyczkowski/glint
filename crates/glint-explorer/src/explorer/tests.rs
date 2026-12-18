@@ -737,12 +737,18 @@ fn duplicating_and_opening_in_new_tabs_place_tabs_like_a_browser(cx: &mut TestAp
             Some((Location::parse("C:\\a"), ViewMode::Grid))
         );
     });
-    // Middle-clicks: background tabs go after each other, and the active tab stays.
+    // Middle-clicks: with focus_new_tab off, background tabs go after each other and the active tab stays.
+    cx.update(|cx| crate::state::update(cx, |s| s.startup.focus_new_tab = false));
     h.run(cx, |e, cx| e.activate_tab(first, cx));
     h.run(cx, |e, cx| e.open_in_new_tab(Location::from_path("C:\\b"), cx));
     h.run(cx, |e, cx| e.open_in_new_tab(Location::from_path("C:\\c"), cx));
     assert_eq!(h.tab_paths(cx, 0), ["C:\\a", "C:\\b", "C:\\c", "C:\\a"]);
     assert_eq!(h.read(cx, Explorer::active_tab_id), first);
+    // With focus_new_tab on (default), opening in a new tab switches to the new tab immediately.
+    cx.update(|cx| crate::state::update(cx, |s| s.startup.focus_new_tab = true));
+    h.run(cx, |e, cx| e.open_in_new_tab(Location::from_path("C:\\c"), cx));
+    assert_ne!(h.read(cx, Explorer::active_tab_id), first);
+    assert_eq!(h.read(cx, |e| e.current_location().text().into_owned()), "C:\\c");
 }
 
 #[gpui_kit::test]

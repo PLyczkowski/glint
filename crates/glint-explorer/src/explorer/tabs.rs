@@ -222,23 +222,35 @@ impl Explorer {
         self.activate_tab(id, cx);
     }
 
-    /// Middle-click on a folder: a new tab for it next to the current one, staying where you are.
-    /// Several in a row go after each other, as in a browser.
+    /// Middle-click or "Open in new tab" on a folder: a new tab for it next to the current one. Switches to the
+    /// new tab when `focus_new_tab` is on; otherwise opens in the background (several in a row go after each other).
     pub fn open_in_new_tab(&mut self, location: Location, cx: &mut Context<Self>) {
         let pane = self.active_pane;
         let Some(from) = self.panes.get(pane).map(|p| p.active) else {
             return;
         };
+        let focus = super::model::Prefs::one(cx, |s| s.startup.focus_new_tab);
         let after = match self.opened_from {
             Some((origin, last)) if origin == from && self.panes.get(pane).is_some_and(|p| p.tabs.contains(&last)) => {
                 last
             }
             _ => from,
         };
-        let added = self.add_tab(location, pane, Some(after), None, None);
+        let per_folder = super::model::Prefs::one(cx, |s| s.folder.per_folder_views);
+        let active_view = self.active_tab().map_or(ViewMode::List, |t| t.view);
+        let view = if per_folder && active_view == ViewMode::Grid {
+            Some(ViewMode::List)
+        } else {
+            None
+        };
+        let added = self.add_tab(location, pane, Some(after), view, None);
         self.opened_from = Some((from, added));
-        cx.emit(ExplorerEvent::TabsChanged);
-        self.changed(cx);
+        if focus {
+            self.activate_tab(added, cx);
+        } else {
+            cx.emit(ExplorerEvent::TabsChanged);
+            self.changed(cx);
+        }
     }
 
     /// A copy of tab `id` beside it, shown.

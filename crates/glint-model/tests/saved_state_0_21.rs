@@ -194,6 +194,8 @@ fn expected() -> AppState {
                 restore_tabs: false,
                 keep_in_tray: true,
                 start_with_windows: true,
+                // Newer than the file.
+                focus_new_tab: true,
             },
             sidebar: SidebarSettings {
                 folder_tree: false,

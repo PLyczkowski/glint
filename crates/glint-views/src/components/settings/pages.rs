@@ -248,6 +248,11 @@ pub const SEARCH: &[Entry] = &[
     ),
     entry(
         Page::Files,
+        glint_model::english!("Switch to newly opened tab"),
+        "focus activate new tab middle click mmb background foreground",
+    ),
+    entry(
+        Page::Files,
         glint_model::english!("Show hidden items"),
         "hidden files system files dotfiles",
     ),

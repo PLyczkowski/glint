@@ -332,6 +332,19 @@ fn row_spacing_defaults_to_compact_omits_default_and_round_trips() {
 }
 
 #[test]
+fn focus_new_tab_omits_default_and_round_trips() {
+    let default = AppState::default();
+    assert!(default.settings.startup.focus_new_tab);
+    let default_json = persisted_json(&default).unwrap();
+    assert!(!default_json.contains("focusNewTab"));
+    let mut state = AppState::default();
+    state.settings.startup.focus_new_tab = false;
+    let json = persisted_json(&state).unwrap();
+    assert!(json.contains(r#""focusNewTab":false"#), "{json}");
+    assert_eq!(load_persisted(&json), state);
+}
+
+#[test]
 fn history_moves_repeats_up_and_keeps_at_least_ten() {
     let mut s = AppState::default();
     let c = place("C:\\");

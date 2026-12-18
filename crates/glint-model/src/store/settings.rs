@@ -292,6 +292,7 @@ pub struct FolderSettings {
 
 /// How Glint starts and stays.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[expect(clippy::struct_excessive_bools, reason = "four independent startup and tab flags")]
 pub struct StartupSettings {
     /// Reopen last time's tabs and panes; `start_folder` when there are none.
     pub restore_tabs: bool,
@@ -300,6 +301,8 @@ pub struct StartupSettings {
     /// Whether Glint starts when the user signs in to Windows, off by default. It takes effect only with
     /// `keep_in_tray`.
     pub start_with_windows: bool,
+    /// Switch to the newly opened tab when opening a folder in a new tab (e.g. middle-click), on by default.
+    pub focus_new_tab: bool,
 }
 
 /// The sidebar.
@@ -503,6 +506,7 @@ impl Default for Settings {
                 restore_tabs: true,
                 keep_in_tray: false,
                 start_with_windows: false,
+                focus_new_tab: true,
             },
             sidebar: SidebarSettings {
                 folder_tree: true,
@@ -540,7 +544,8 @@ impl Serialize for Settings {
                 + usize::from(self.sidebar.horizontal_tabs)
                 + usize::from(self.color_scheme.is_some())
                 + usize::from(!self.new_tab_folder.as_os_str().is_empty())
-                + usize::from(self.row_spacing != RowSpacing::default()),
+                + usize::from(self.row_spacing != RowSpacing::default())
+                + usize::from(!self.startup.focus_new_tab),
         )?;
         out.serialize_field("theme", &self.theme)?;
         out.serialize_field("backdrop", &self.backdrop)?;
@@ -614,6 +619,9 @@ impl Serialize for Settings {
         }
         if self.row_spacing != RowSpacing::default() {
             out.serialize_field("rowSpacing", &self.row_spacing)?;
+        }
+        if !self.startup.focus_new_tab {
+            out.serialize_field("focusNewTab", &self.startup.focus_new_tab)?;
         }
         out.end()
     }
@@ -699,4 +707,5 @@ lenient_deserialize!(Settings {
     "colorScheme" => color_scheme,
     "newTabFolder" => new_tab_folder with path_json::deserialize,
     "rowSpacing" => row_spacing,
+    "focusNewTab" => startup.focus_new_tab,
 });

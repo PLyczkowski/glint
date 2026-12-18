@@ -448,15 +448,34 @@ fn a_click_opens_the_place_and_a_middle_click_opens_it_in_a_new_tab(cx: &mut Tes
     w.settle(|w| w.path() == DOCS && !w.tab_loading());
     assert_eq!(w.selected("Documents"), Some(true));
     assert_eq!(w.selected("Home"), Some(false));
-    // Middle-click: a new tab next to this one; the one shown stays.
+    // Middle-click: with focus_new_tab on (default), opens a new tab and switches to it.
     let tabs_before = w.explorer.read_with(&w.cx, |e, _| e.panes()[0].tabs.len());
     w.middle_click("Recycle Bin");
     let (tabs, active) = w
         .explorer
         .read_with(&w.cx, |e, _| (e.panes()[0].tabs.clone(), e.active_tab_id()));
     assert_eq!(tabs.len(), tabs_before + 1);
-    assert_eq!(w.path(), DOCS, "the tab shown does not change");
     assert!(tabs.contains(&active));
+    assert_eq!(
+        w.path(),
+        Location::Place(Place::RecycleBin).text(),
+        "default switches to the newly opened tab"
+    );
+    // With focus_new_tab off, middle-click opens in the background without leaving the current tab.
+    w.cx.update(|_, cx| state::update(cx, |s| s.startup.focus_new_tab = false));
+    w.click("Documents");
+    w.settle(|w| w.path() == DOCS && !w.tab_loading());
+    let tabs_before = w.explorer.read_with(&w.cx, |e, _| e.panes()[0].tabs.len());
+    w.middle_click("Recycle Bin");
+    assert_eq!(
+        w.explorer.read_with(&w.cx, |e, _| e.panes()[0].tabs.len()),
+        tabs_before + 1
+    );
+    assert_eq!(
+        w.path(),
+        DOCS,
+        "the tab shown does not change when focus_new_tab is off"
+    );
     // The title of This PC opens This PC.
     w.click("This PC");
     w.settle(|w| w.path() == THIS_PC && !w.tab_loading());
