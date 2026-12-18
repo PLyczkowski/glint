@@ -55,6 +55,21 @@ pub enum FontSize {
     Large,
 }
 
+/// Vertical spacing between rows in the file list.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RowSpacing {
+    /// Ultra-dense list rows (~5 px gap between icons).
+    Tight,
+    /// Default list rows (half the original vertical gap between icons).
+    #[default]
+    Compact,
+    /// Balanced list rows.
+    Medium,
+    /// Spacious list rows (Glint's original 2 rem height).
+    Spacious,
+}
+
 /// Where Glint opens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -151,6 +166,8 @@ pub struct Settings {
     pub accent: Accent,
     /// The text size, `Medium` by default.
     pub font_size: FontSize,
+    /// Vertical spacing between rows in the file list, `Compact` by default. Not written while default.
+    pub row_spacing: RowSpacing,
     /// The most matching lines a text search returns, 10 000 by default. `None` means no limit.
     pub max_results: Option<u64>,
     /// Program used to open files; empty = system default.
@@ -429,6 +446,7 @@ impl Default for Settings {
             backdrop: Backdrop::Mica,
             accent: Accent::Glint,
             font_size: FontSize::Medium,
+            row_spacing: RowSpacing::default(),
             max_results: Some(10000),
             editor_path: PathBuf::new(),
             exclusions: default_exclusions(),
@@ -521,7 +539,8 @@ impl Serialize for Settings {
                 + usize::from(!self.hide_patterns.is_empty())
                 + usize::from(self.sidebar.horizontal_tabs)
                 + usize::from(self.color_scheme.is_some())
-                + usize::from(!self.new_tab_folder.as_os_str().is_empty()),
+                + usize::from(!self.new_tab_folder.as_os_str().is_empty())
+                + usize::from(self.row_spacing != RowSpacing::default()),
         )?;
         out.serialize_field("theme", &self.theme)?;
         out.serialize_field("backdrop", &self.backdrop)?;
@@ -592,6 +611,9 @@ impl Serialize for Settings {
         }
         if !self.new_tab_folder.as_os_str().is_empty() {
             out.serialize_field("newTabFolder", &PathOut(&self.new_tab_folder))?;
+        }
+        if self.row_spacing != RowSpacing::default() {
+            out.serialize_field("rowSpacing", &self.row_spacing)?;
         }
         out.end()
     }
@@ -676,4 +698,5 @@ lenient_deserialize!(Settings {
     "horizontalTabs" => sidebar.horizontal_tabs,
     "colorScheme" => color_scheme,
     "newTabFolder" => new_tab_folder with path_json::deserialize,
+    "rowSpacing" => row_spacing,
 });

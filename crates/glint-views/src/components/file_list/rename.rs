@@ -182,7 +182,8 @@ impl FileList {
             .key_context(BOX_CONTEXT)
             .flex_1()
             .min_w_0()
-            .h(rems(1.5))
+            .h_full()
+            .max_h(rems(1.5))
             // The row under it takes presses and double-clicks; the box keeps its own.
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             // Enter in a single-line input is also passed on, and would run the list's own Enter (open the

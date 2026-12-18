@@ -33,9 +33,21 @@ pub(super) use marks::{chips_fit, first_line};
 pub(super) use marks::{describe_marked, row_marks};
 use values::{date_cell, group_header, header_count, hit_parts, said_cell, size_cell, taken_cell, text_cell};
 
-/// The height of a line, 1.875 rem (30 px at the usual size): a 28 px highlight with a pixel of air above and
-/// below, so rows selected together read as rows, not as one slab.
-pub const ROW_HEIGHT: Rems = rems(2.);
+/// Row height in rems for a [`RowSpacing`](glint_model::store::RowSpacing) setting.
+/// `Compact` (`1.5 rem` = 24 px at 16 px rem) cuts Glint's original vertical icon gap (`2.0 rem` = 32 px) in half.
+#[must_use]
+pub const fn row_height(spacing: glint_model::store::RowSpacing) -> Rems {
+    use glint_model::store::RowSpacing;
+    match spacing {
+        RowSpacing::Tight => rems(1.3125),
+        RowSpacing::Compact => rems(1.5),
+        RowSpacing::Medium => rems(1.75),
+        RowSpacing::Spacious => rems(2.),
+    }
+}
+
+/// Default line height (`Compact`, 1.5 rem = 24 px at the usual text size).
+pub const ROW_HEIGHT: Rems = row_height(glint_model::store::RowSpacing::Compact);
 /// The air between a line's edge and its highlight, at the sides.
 const INSET: Pixels = px(6.);
 /// [`INSET`] for the list's tests, which measure the label's wash against it.
@@ -157,10 +169,10 @@ impl FileList {
             Line::Header(index, header) => match frame.rows.sections() {
                 // A search's two parts: what it found by name, and inside files.
                 Some(sections) => Self::section_header(frame, header, index, index == sections.inside, t, cx),
-                None => group_header(header, index, t),
+                None => group_header(header, index, frame.row_height, t),
             },
             Line::Hit(at) => Self::hit_element(frame, t, line, at, cx),
-            Line::Blank => div().h(ROW_HEIGHT).into_any_element(),
+            Line::Blank => div().h(frame.row_height).into_any_element(),
         }
     }
 
@@ -169,7 +181,7 @@ impl FileList {
     /// Pressing it is pressing its file's row.
     fn hit_element(frame: &Frame, t: &Tokens, line: usize, at: HitLine, cx: &mut Context<Self>) -> AnyElement {
         let Some((entry, hit)) = frame.rows.hit(at) else {
-            return div().h(ROW_HEIGHT).into_any_element();
+            return div().h(frame.row_height).into_any_element();
         };
         let row = at.row as usize;
         let selected = frame.selected.contains(&entry.path);
@@ -225,7 +237,7 @@ impl FileList {
             .aria_description(entry.name.clone())
             .relative()
             .w_full()
-            .h(ROW_HEIGHT)
+            .h(frame.row_height)
             .flex_none()
             .py(px(1.))
             .pe(1.5)
@@ -282,7 +294,7 @@ impl FileList {
             .aria_label(name.clone())
             .aria_description(counted.clone())
             .w_full()
-            .h(ROW_HEIGHT)
+            .h(frame.row_height)
             .flex_none()
             .items_center()
             .gap(space(2.))
@@ -327,7 +339,7 @@ impl FileList {
     /// An item's row: its icon and name, then a cell for every column the list is wide enough for.
     fn row_element(&self, frame: &Frame, t: &Tokens, i: usize, cx: &mut Context<Self>) -> AnyElement {
         let Some(entry) = frame.rows.get(i) else {
-            return div().h(ROW_HEIGHT).into_any_element();
+            return div().h(frame.row_height).into_any_element();
         };
         let selected = frame.selected.contains(&entry.path);
         let focused = frame.focus_path.as_deref() == Some(entry.path.as_path());
@@ -452,7 +464,7 @@ impl FileList {
             .aria_position_in_set(i + 1)
             .aria_size_of_set(frame.rows.len())
             .w_full()
-            .h(ROW_HEIGHT)
+            .h(frame.row_height)
             .flex_none()
             .px(INSET)
             .py(px(1.))

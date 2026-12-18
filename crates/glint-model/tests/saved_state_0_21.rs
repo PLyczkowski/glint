@@ -120,6 +120,8 @@ fn expected() -> AppState {
             backdrop: Backdrop::Solid,
             accent: Accent::Windows,
             font_size: FontSize::Large,
+            // Newer than the file.
+            row_spacing: glint_model::store::RowSpacing::Compact,
             max_results: Some(2500),
             editor_path: PathBuf::from(r"C:\Program Files\Notepad++\notepad++.exe"),
             exclusions: strings(&["node_modules", "target"]),

@@ -24,7 +24,7 @@ mod tests;
 mod thumbs;
 mod typeahead;
 
-pub use cells::{ROW_HEIGHT, drop_path};
+pub use cells::{ROW_HEIGHT, drop_path, row_height};
 pub use rename::{
     BOX_CONTEXT as RENAME_CONTEXT, INVALID_NAME_CHARS, RenameNext, RenamePrevious,
     ensure_bound as ensure_rename_keys_bound, selection_end,
@@ -323,6 +323,7 @@ pub(crate) struct Frame {
     /// they fit in (logical pixels: one rem) and the window's device pixels per logical pixel.
     pub thumbnails: bool,
     pub lane: String,
+    pub row_height: Rems,
     pub box_px: f32,
     pub scale: f32,
     /// What the folders read ahead hold (the one under the pointer, the one the keyboard is on): their rows say it.
@@ -657,7 +658,7 @@ impl FileList {
         let rows = &self.frame.rows;
         let at = rows.row_of(path)?;
         let area = self.area.get();
-        let row = ROW_HEIGHT.to_pixels(window.rem_size());
+        let row = self.frame.row_height.to_pixels(window.rem_size());
         let top = area.origin.y + row * nearest_f32(layout_rows::line_of_row(rows, at)) - px(self.scroll_top());
         let width = area.size.width.min(row * SPOT_ROWS_WIDE);
         let left = if crate::i18n::is_rtl() {
@@ -676,7 +677,7 @@ impl FileList {
         let rows = &self.frame.rows;
         let at = rows.position_of(path)?;
         let area = self.area.get();
-        let row = ROW_HEIGHT.to_pixels(rem);
+        let row = self.frame.row_height.to_pixels(rem);
         let side = px(self.frame.box_px);
         let top = area.origin.y + row * nearest_f32(layout_rows::line_of_row(rows, at)) - px(self.scroll_top());
         let left = if crate::i18n::is_rtl() {
@@ -693,7 +694,7 @@ impl FileList {
     #[must_use]
     pub fn anchor_at(&self, at: Option<Point<Pixels>>, window: &Window) -> Option<crate::stage::Anchor> {
         let rows = &self.frame.rows;
-        let row = f32::from(ROW_HEIGHT.to_pixels(window.rem_size())).max(1.);
+        let row = f32::from(self.frame.row_height.to_pixels(window.rem_size())).max(1.);
         let area = self.area.get();
         let top = self.scroll_top();
         // The line is whole and not negative before it is a line's number.
@@ -867,7 +868,7 @@ impl FileList {
         if let Some((path, under)) = self.landing.take()
             && let Some(index) = view.rows.position_of(&path)
         {
-            let row = f32::from(ROW_HEIGHT.to_pixels(window.rem_size()));
+            let row = f32::from(self.frame.row_height.to_pixels(window.rem_size()));
             let line = nearest_f32(layout_rows::line_of_row(&view.rows, index));
             let scrolled = -f32::from(self.scroll.0.borrow().base_handle.offset().y);
             let shown_at = line * row - scrolled;
@@ -1116,6 +1117,7 @@ impl Frame {
             inside: InsideInfo::default(),
             thumbnails: false,
             lane: String::new(),
+            row_height: ROW_HEIGHT,
             box_px: 16.,
             scale: 1.,
             peeks: Rc::new(Vec::new()),
@@ -1155,7 +1157,13 @@ impl FileList {
         let explorer = self.explorer.read(cx);
         let (cut, flashed) = (explorer.cut_paths().clone(), explorer.flashed().clone());
         let lines = layout_rows::line_count(&view.rows);
-        let thumbnails = state::settings(cx).preview.list_thumbnails;
+        let settings = state::settings(cx);
+        let thumbnails = settings.preview.list_thumbnails;
+        let row_h = row_height(settings.row_spacing);
+        let row_px = f32::from(row_h.to_pixels(window.rem_size()));
+        let box_px = (f32::from(window.rem_size()) * 1.25)
+            .min((row_px - 4.).max(12.))
+            .round();
         let peeks = self.peeks.read(explorer);
         // The rows' pictures on their way from the grid's tiles: drawn again each frame until they are in.
         let morph = self.morph.take().and_then(|morph| {
@@ -1214,8 +1222,9 @@ impl FileList {
             inside: view.find.as_ref().map(|find| find.inside.clone()).unwrap_or_default(),
             thumbnails,
             lane: view.id.to_string(),
-            // A row's picture: a quarter larger than its text.
-            box_px: (f32::from(window.rem_size()) * 1.25).round(),
+            row_height: row_h,
+            // A row's picture: a quarter larger than its text, capped so tight row spacing never clips it.
+            box_px,
             scale: window.scale_factor(),
             peeks,
             hovered_folder: self.hovered_folder.clone(),

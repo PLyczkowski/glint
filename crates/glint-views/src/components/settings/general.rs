@@ -13,7 +13,7 @@ use crate::platform::pickers;
 use crate::{core_bridge, state, t, theme};
 use glint_model::grid::TILE_SIZES;
 use glint_model::grid::TileSize;
-use glint_model::store::{Accent, Backdrop, FontSize, OrderedMap, Settings, StartFolder, Theme};
+use glint_model::store::{Accent, Backdrop, FontSize, OrderedMap, RowSpacing, Settings, StartFolder, Theme};
 
 /// The presets of "Text search skips": a name, an icon and the patterns it adds (`PRESETS`).
 struct Preset {
@@ -309,6 +309,23 @@ impl SettingsView {
                     (FontSize::Large, t!("Large")),
                 ],
                 |s, v| s.font_size = v,
+                t,
+                cx,
+            ),
+            Self::choice(
+                named(
+                    "row-spacing",
+                    t!("List row spacing"),
+                    Some(t!("Vertical gap between rows in the file list")),
+                ),
+                &s.row_spacing,
+                vec![
+                    (RowSpacing::Tight, t!("Tight")),
+                    (RowSpacing::Compact, t!("Compact")),
+                    (RowSpacing::Medium, t!("Medium")),
+                    (RowSpacing::Spacious, t!("Spacious")),
+                ],
+                |s, v| s.row_spacing = v,
                 t,
                 cx,
             ),

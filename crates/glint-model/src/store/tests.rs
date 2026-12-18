@@ -314,6 +314,24 @@ fn new_tab_folder_omitted_when_empty_and_round_trips_when_set() {
 }
 
 #[test]
+fn row_spacing_defaults_to_compact_omits_default_and_round_trips() {
+    let default = AppState::default();
+    assert_eq!(default.settings.row_spacing, RowSpacing::Compact);
+    assert!(!persisted_json(&default).unwrap().contains("rowSpacing"));
+    for (spacing, word) in [
+        (RowSpacing::Tight, "tight"),
+        (RowSpacing::Medium, "medium"),
+        (RowSpacing::Spacious, "spacious"),
+    ] {
+        let mut state = AppState::default();
+        state.settings.row_spacing = spacing;
+        let json = persisted_json(&state).unwrap();
+        assert!(json.contains(&format!(r#""rowSpacing":"{word}""#)), "{json}");
+        assert_eq!(load_persisted(&json), state);
+    }
+}
+
+#[test]
 fn history_moves_repeats_up_and_keeps_at_least_ten() {
     let mut s = AppState::default();
     let c = place("C:\\");

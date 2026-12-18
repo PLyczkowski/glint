@@ -222,6 +222,11 @@ pub const SEARCH: &[Entry] = &[
     ),
     entry(
         Page::Appearance,
+        glint_model::english!("List row spacing"),
+        "row height gap spacing density compact tight spacious list",
+    ),
+    entry(
+        Page::Appearance,
         glint_model::english!("Line numbers in preview"),
         "code lines numbers",
     ),
