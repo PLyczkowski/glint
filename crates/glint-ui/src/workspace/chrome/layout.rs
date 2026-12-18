@@ -119,38 +119,45 @@ impl Workspace {
     pub(super) fn body(&self, t: &theme::Tokens, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let rtl = crate::i18n::is_rtl();
         let rem = f32::from(theme::rem_size(cx));
+        let sidebar_shown = state::settings(cx).sidebar.shown;
+        let sidebar_w = if sidebar_shown { self.sidebar_width } else { px(0.) };
         let preview_w = if self.preview.is_some() {
-            let preview_container = (f32::from(window.viewport_size().width) - f32::from(self.sidebar_width)).max(0.);
+            let preview_container = (f32::from(window.viewport_size().width) - f32::from(sidebar_w)).max(0.);
             preview::pane_width(state::settings(cx).preview_width, preview_container, rem, false)
         } else {
             0.
         };
         let horizontal_tabs = state::settings(cx).sidebar.horizontal_tabs;
-        let files = self.panes(window, preview_w, rtl, cx);
-        let files = self.with_preview(files, window, rtl, cx);
-        let sheet = Self::sheet(t, rtl, files, self.dock(cx));
+        let files = self.panes(window, sidebar_w, preview_w, rtl, cx);
+        let files = self.with_preview(files, window, sidebar_w, rtl, cx);
+        let sheet = Self::sheet(t, rtl, sidebar_shown, files, self.dock(cx));
         row_start()
             .relative()
             .size_full()
-            .child(self.rail(horizontal_tabs))
+            .when(sidebar_shown, |body| body.child(self.rail(horizontal_tabs)))
             .child(sheet)
-            .child(self.sidebar_handle(t, rtl, cx))
+            .when(sidebar_shown, |body| body.child(self.sidebar_handle(t, rtl, cx)))
             // While the edge is held, a layer over the window takes the pointer.
-            .when(self.sidebar_drag.is_some(), |body| {
+            .when(sidebar_shown && self.sidebar_drag.is_some(), |body| {
                 body.child(Self::sidebar_drag_layer(rtl, cx))
             })
     }
 
     /// The pane or the two panes side by side, which the sheet shows.
-    fn panes(&self, window: &Window, preview_w: f32, rtl: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn panes(
+        &self,
+        window: &Window,
+        sidebar_w: Pixels,
+        preview_w: f32,
+        rtl: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let dual = explorer::explorer(cx).read(cx).is_dual();
         if dual {
             // The first pane at the start edge, the second beside it, the divider between them draggable.
-            let container = (f32::from(window.viewport_size().width)
-                - f32::from(self.sidebar_width)
-                - f32::from(SHEET_EDGE)
-                - preview_w)
-                .max(0.);
+            let container =
+                (f32::from(window.viewport_size().width) - f32::from(sidebar_w) - f32::from(SHEET_EDGE) - preview_w)
+                    .max(0.);
             let share = state::settings(cx).dual_split.map(|s| s.clamp(0.2, 0.8));
             let (first, second) = match share.filter(|_| container > 0.) {
                 Some(share) => (
@@ -193,14 +200,21 @@ impl Workspace {
     }
 
     /// `files` with the preview pane at the end edge, its width kept in the settings.
-    fn with_preview(&self, files: AnyElement, window: &Window, rtl: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn with_preview(
+        &self,
+        files: AnyElement,
+        window: &Window,
+        sidebar_w: Pixels,
+        rtl: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         match &self.preview {
             None => files,
             Some(pane) => {
                 // At the end edge, its width kept in the settings: a drag of its handle saves the new width back to
                 // `preview_width`.
                 let rem = f32::from(theme::rem_size(cx));
-                let container = (f32::from(window.viewport_size().width) - f32::from(self.sidebar_width)).max(0.);
+                let container = (f32::from(window.viewport_size().width) - f32::from(sidebar_w)).max(0.);
                 let width = preview::pane_width(state::settings(cx).preview_width, container, rem, false);
                 let shown = resizable_panel().child(files);
                 let side = resizable_panel().size(px(width)).child(pane.clone());
@@ -269,7 +283,13 @@ impl Workspace {
     /// The sheet: the files and the dock, a step forward of the chrome and part of the window: it runs to
     /// the window's end and bottom edges, and where it meets the bar and the rail it has a hairline and one
     /// rounded corner. No shadow and no gap round it: it is the window's own floor, not a card lying on it.
-    fn sheet(t: &theme::Tokens, rtl: bool, files: AnyElement, dock: impl IntoElement) -> impl IntoElement {
+    fn sheet(
+        t: &theme::Tokens,
+        rtl: bool,
+        sidebar_shown: bool,
+        files: AnyElement,
+        dock: impl IntoElement,
+    ) -> impl IntoElement {
         let sheet = div()
             .id("content")
             .role(Role::Main)
@@ -280,7 +300,7 @@ impl Workspace {
             .bg(t.sheet)
             .border_color(t.stroke)
             .border_t_1()
-            .map(|sheet| {
+            .when(sidebar_shown, |sheet| {
                 if rtl {
                     sheet.border_r_1().rounded_tr(theme::size::RADIUS_SHEET)
                 } else {

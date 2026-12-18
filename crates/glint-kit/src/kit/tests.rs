@@ -184,6 +184,7 @@ const ICONS_THE_SKELETON_DRAWS: &[IconName] = &[
     IconName::Mail,
     IconName::MapPin,
     IconName::Maximize2,
+    IconName::Menu,
     IconName::MessageSquareWarning,
     IconName::Minimize2,
     IconName::Minus,

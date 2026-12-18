@@ -203,6 +203,7 @@ fn expected() -> AppState {
                 sidebar_tiles: false,
                 // Newer than the file.
                 horizontal_tabs: false,
+                shown: true,
             },
             file_ops: FileOpSettings {
                 copy_queue: true,

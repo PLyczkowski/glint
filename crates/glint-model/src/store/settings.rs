@@ -318,6 +318,8 @@ pub struct SidebarSettings {
     pub sidebar_tiles: bool,
     /// Show each pane's open tabs in a horizontal bar above its files instead of in the sidebar rail.
     pub horizontal_tabs: bool,
+    /// Whether the left sidebar rail is visible, on by default.
+    pub shown: bool,
 }
 
 /// Copying and deleting.
@@ -513,6 +515,7 @@ impl Default for Settings {
                 tree_follows: false,
                 sidebar_tiles: true,
                 horizontal_tabs: false,
+                shown: true,
             },
             file_ops: FileOpSettings {
                 copy_queue: false,
@@ -545,7 +548,8 @@ impl Serialize for Settings {
                 + usize::from(self.color_scheme.is_some())
                 + usize::from(!self.new_tab_folder.as_os_str().is_empty())
                 + usize::from(self.row_spacing != RowSpacing::default())
-                + usize::from(!self.startup.focus_new_tab),
+                + usize::from(!self.startup.focus_new_tab)
+                + usize::from(!self.sidebar.shown),
         )?;
         out.serialize_field("theme", &self.theme)?;
         out.serialize_field("backdrop", &self.backdrop)?;
@@ -622,6 +626,9 @@ impl Serialize for Settings {
         }
         if !self.startup.focus_new_tab {
             out.serialize_field("focusNewTab", &self.startup.focus_new_tab)?;
+        }
+        if !self.sidebar.shown {
+            out.serialize_field("showSidebar", &self.sidebar.shown)?;
         }
         out.end()
     }
@@ -708,4 +715,5 @@ lenient_deserialize!(Settings {
     "newTabFolder" => new_tab_folder with path_json::deserialize,
     "rowSpacing" => row_spacing,
     "focusNewTab" => startup.focus_new_tab,
+    "showSidebar" => sidebar.shown,
 });

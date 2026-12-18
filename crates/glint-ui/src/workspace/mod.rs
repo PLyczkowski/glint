@@ -64,8 +64,6 @@ const DOCK_SIDE_ROOM: f32 = 10.;
 const SHEET_EDGE: Pixels = px(1.);
 /// The air under the rail's last row, above the window's bottom edge.
 const RAIL_FOOT: Pixels = px(8.);
-/// Glint's mark in the bar.
-const MARK_SIZE: Pixels = px(20.);
 /// The room between the mark and the menu that opens under it.
 const MARK_MENU_GAP: Pixels = px(4.);
 /// Where the mark's menu opens when the mark hasn't been laid out yet.

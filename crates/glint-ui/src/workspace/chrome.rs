@@ -5,7 +5,7 @@ mod handlers;
 mod layout;
 mod staging;
 
-use super::{LIGHT_TURNS_IN, Light, MARK_MENU_GAP, MARK_MENU_UNPLACED, MARK_SIZE, TITLE_BAR_HEIGHT, Workspace};
+use super::{LIGHT_TURNS_IN, Light, MARK_MENU_GAP, MARK_MENU_UNPLACED, TITLE_BAR_HEIGHT, Workspace};
 use crate::components::address_bar::AddressBar;
 use crate::components::command_bar::keys_of;
 use crate::components::hop;
@@ -185,42 +185,57 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Glint's mark (the folder with the glint on its corner) at the start of the bar: the installer's logo, drawn
-    /// small, made once. It is a button: the app's own menu opens under it (Settings, the palette, the shortcut
-    /// sheet, another window), so those have a place to be found that isn't a key.
+    /// Top-left bar controls: sidebar toggle button on the start edge, followed by the hamburger menu button
+    /// (Settings, Command palette, Keyboard shortcuts, New window).
     fn mark(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        thread_local! {
-            // The picture is built once and shared by every redraw of the bar.
-            static MARK: Arc<Image> = {
-                // The drawing is 1024 units square; asked for at 40 px it is sharp at 20 px on any screen.
-                let svg = include_str!("../../../glint/installer/logo.svg")
-                    .replacen("width=\"1024\" height=\"1024\"", "width=\"40\" height=\"40\"", 1);
-                Arc::new(Image::from_bytes(ImageFormat::Svg, svg.into_bytes()))
-            };
-        }
-        let open = self.mark_menu.is_some();
-        let name = t!("Glint: settings and more");
-        let button = Button::new("glint-mark")
+        let sidebar_shown = state::settings(cx).sidebar.shown;
+        let sidebar_label = if sidebar_shown {
+            t!("Hide sidebar")
+        } else {
+            t!("Show sidebar")
+        };
+        let sidebar_button = Button::new("sidebar-toggle")
             .ghost()
             .small()
+            .icon(IconName::PanelLeft)
+            .selected(sidebar_shown)
+            .accessibility_label(sidebar_label.clone())
+            .tooltip(sidebar_label)
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.sidebar_drag = None;
+                state::update(cx, |s| s.sidebar.shown = !s.sidebar.shown);
+            }));
+
+        let open = self.mark_menu.is_some();
+        let name = t!("Glint: settings and more");
+        let menu_button = Button::new("glint-mark")
+            .ghost()
+            .small()
+            .icon(IconName::Menu)
             .selected(open)
             .accessibility_label(name.clone())
             .when(!open, |b| b.tooltip(name))
-            .child(img(MARK.with(Clone::clone)).size(MARK_SIZE).flex_none())
             .on_click(cx.listener(|this, _, window, cx| this.toggle_mark_menu(window, cx)));
         let bounds = self.mark_bounds.clone();
         let measure = canvas(move |box_bounds, _, _| bounds.set(box_bounds), |_, (), _, _| {})
             .absolute()
             .inset_0();
-        // Pressing it never drags the window.
-        div()
-            .id("glint-mark-place")
-            .occlude()
+        let menu_wrap = div()
+            .id("glint-mark-wrap")
             .relative()
             .flex_none()
-            .me(1.)
             .child(measure)
-            .child(button)
+            .child(menu_button);
+
+        // Pressing these never drags the window.
+        row_start()
+            .id("glint-mark-place")
+            .occlude()
+            .flex_none()
+            .gap(space(0.5))
+            .me(1.)
+            .child(sidebar_button)
+            .child(menu_wrap)
     }
 
     /// The end of the bar, before the window's own buttons: what is being shared, and Update while a newer Glint

@@ -123,8 +123,28 @@ fn the_window_holds_the_views_and_the_marks_menu_opens_the_shortcuts(cx: &mut Te
             "the list shows the folder's files"
         );
     });
-    // English reads left to right: the sidebar before the files.
+    // English reads left to right: the sidebar before the files, and the sidebar toggle to the left of the menu button.
     assert!(bounds_of(&mut visual, "sidebar").origin.x < bounds_of(&mut visual, "content").origin.x);
+    assert!(bounds_of(&mut visual, "sidebar-toggle").origin.x < bounds_of(&mut visual, "glint-mark").origin.x);
+
+    // Clicking the sidebar toggle hides the sidebar and clicking again restores it.
+    visual.update(|window, cx| {
+        window.render_frame(cx);
+        window.click("sidebar-toggle", cx);
+    });
+    visual.run_until_parked();
+    visual.update(|window, cx| {
+        window.render_frame(cx);
+        assert!(!state::settings(cx).sidebar.shown);
+        assert!(window.try_find("sidebar").is_none(), "sidebar is hidden");
+        window.click("sidebar-toggle", cx);
+    });
+    visual.run_until_parked();
+    visual.update(|window, cx| {
+        window.render_frame(cx);
+        assert!(state::settings(cx).sidebar.shown);
+        assert!(window.try_find("sidebar").is_some(), "sidebar is shown again");
+    });
 
     // The rail holds the tabs over the places, and the dock is the foot of the sheet, under the files.
     let (tabs, places) = (bounds_of(&mut visual, "tablist-0"), bounds_of(&mut visual, "places"));
