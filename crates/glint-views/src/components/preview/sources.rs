@@ -237,6 +237,7 @@ impl Sources {
                         modified,
                         bytes,
                         cached_only: false,
+                        icon_only: false,
                         lane: "preview".to_string(),
                         seq: 0,
                     };

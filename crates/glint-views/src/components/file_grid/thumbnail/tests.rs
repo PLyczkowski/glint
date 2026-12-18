@@ -21,6 +21,7 @@ pub(crate) fn answer(width: u32, height: u32, bgra: [u8; 4], lasting: bool, from
         lasting,
         from,
         ms: 1.5,
+        is_icon: false,
     }
 }
 
@@ -31,6 +32,7 @@ pub(crate) fn none(lasting: bool) -> Thumbnail {
         lasting,
         from: Origin::Cache,
         ms: 0.0,
+        is_icon: false,
     }
 }
 
@@ -85,6 +87,7 @@ fn want(path: &str) -> Want {
         modified: 1,
         bytes: 2,
         cached_only: false,
+        icon_only: false,
         step: 96,
         square: 96.0,
         vector: false,
@@ -130,7 +133,8 @@ fn the_pixels_become_the_picture_gpui_draws_as_they_are() {
         Header {
             lasting: true,
             from: Origin::Made,
-            ms: 1.5
+            ms: 1.5,
+            is_icon: false,
         }
     );
 }
@@ -192,7 +196,9 @@ fn a_picture_fits_its_square_without_being_blown_up() {
 fn only_files_windows_can_make_thumbnails_of_are_asked_for() {
     assert!(Want::for_entry(&file("C:\\x", "a.jpg", 5, 1), 96.0, 1.0).is_some());
     let folder = explorer::fake::folder("C:\\x", "dir");
-    assert!(Want::for_entry(&folder, 96.0, 1.0).is_none());
+    // Folders on disk ask for Windows' live folder thumbnails at grid sizes, not at tiny list-icon sizes.
+    assert!(Want::for_entry(&folder, 96.0, 1.0).is_some());
+    assert!(Want::for_entry(&folder, 20.0, 1.0).is_none());
     let asked = Want::for_entry(&file("C:\\x", "a.jpg", 5, 7), 96.0, 1.25).expect("a file");
     assert_eq!((asked.step, asked.modified, asked.bytes), (120, 7, 5));
 }
@@ -562,6 +568,7 @@ fn a_tile_is_found_by_a_borrowed_key_without_allocating() {
             modified: 7,
             bytes: 9,
             cloud: false,
+            icon_only: false,
         };
         held.get_by::<dyn KeyParts>(&key).copied()
     };

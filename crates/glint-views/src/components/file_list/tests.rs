@@ -1700,6 +1700,7 @@ struct Pictures {
 
 impl ThumbSource for Rc<Pictures> {
     fn thumbnail(&self, ask: Ask) -> Fut<Result<glint_core::thumbs::Thumbnail, crate::core_bridge::CallError>> {
+        let icon_only = ask.icon_only;
         self.asked.borrow_mut().push(ask);
         let pixels = glint_core::thumbs::Pixels {
             width: 4,
@@ -1711,6 +1712,7 @@ impl ThumbSource for Rc<Pictures> {
             lasting: true,
             from: glint_core::thumbs::ThumbFrom::Cache,
             ms: 1.5,
+            is_icon: icon_only,
         };
         Box::pin(async move { Ok(answer) })
     }
@@ -1733,13 +1735,26 @@ fn pictures_and_videos_get_their_thumbnail_in_the_icon_cell_and_nothing_else_doe
     );
     let pictures = Rc::new(Pictures::default());
     let mut ui = open_with(cx, &disk, "C:\\x", Some(Rc::new(pictures.clone())));
-    // The service is asked for the picture and the video, in the list's one-rem square.
-    until(&mut ui, "the picture and the video asked for", |_| {
-        pictures.asked.borrow().len() >= 2
-    });
-    let mut asked: Vec<String> = pictures.asked.borrow().iter().map(|a| a.path.clone()).collect();
-    asked.sort();
-    assert_eq!(asked, ["C:\\x\\berry.png", "C:\\x\\clip.mp4"]);
+    // Pictures and videos ask for media thumbnails (icon_only = false), other files ask for Windows shell icons
+    // (icon_only = true), and folders keep Glint's vector folder icon in list view.
+    until(&mut ui, "files asked for", |_| pictures.asked.borrow().len() >= 3);
+    let mut media: Vec<String> = pictures
+        .asked
+        .borrow()
+        .iter()
+        .filter(|a| !a.icon_only)
+        .map(|a| a.path.clone())
+        .collect();
+    media.sort();
+    assert_eq!(media, ["C:\\x\\berry.png", "C:\\x\\clip.mp4"]);
+    let icons: Vec<String> = pictures
+        .asked
+        .borrow()
+        .iter()
+        .filter(|a| a.icon_only)
+        .map(|a| a.path.clone())
+        .collect();
+    assert_eq!(icons, ["C:\\x\\alpha.txt"]);
     let lane = ui.lane();
     assert!(pictures.asked.borrow().iter().all(|a| a.lane == lane && a.size >= 16));
     // Once decoded, the cell draws the picture in the icon's place.
@@ -1756,12 +1771,12 @@ fn pictures_and_videos_get_their_thumbnail_in_the_icon_cell_and_nothing_else_doe
             matches!(picture, Some(thumbnail::Look::Picture(_)))
         },
     );
-    let text_has_none = ui.list.read_with(&ui.visual, |list, cx| {
+    let folder_has_none = ui.list.read_with(&ui.visual, |list, cx| {
         let frame = list.frame.clone();
-        let text = frame.rows.get(1).cloned();
-        text.and_then(|entry| list.look_of(&frame, &entry, cx)).is_none()
+        let dir = frame.rows.get(0).cloned();
+        dir.and_then(|entry| list.look_of(&frame, &entry, cx)).is_none()
     });
-    assert!(text_has_none, "a text file keeps its icon");
+    assert!(folder_has_none, "a folder keeps its vector icon in list view");
 }
 
 #[gpui_kit::test]
@@ -1770,7 +1785,8 @@ fn with_list_thumbnails_off_nothing_is_asked(cx: &mut TestAppContext) {
     let pictures = Rc::new(Pictures::default());
     let mut ui = open_setting(cx, &small_disk(), "C:\\x", Some(Rc::new(pictures.clone())), false);
     ui.frame();
-    assert!(pictures.asked.borrow().is_empty());
+    // No media thumbnails are requested when list thumbnails are off (only shell icons).
+    assert!(pictures.asked.borrow().iter().all(|a| a.icon_only));
     assert!(!ui.frame_of().thumbnails);
 }
 
@@ -1787,9 +1803,11 @@ fn shortcuts_ask_for_shell_icons_even_with_list_thumbnails_off(cx: &mut TestAppC
     );
     let pictures = Rc::new(Pictures::default());
     let mut ui = open_setting(cx, &disk, "C:\\links", Some(Rc::new(pictures.clone())), false);
-    until(&mut ui, "shortcut icon asked", |_| !pictures.asked.borrow().is_empty());
-    let asked: Vec<String> = pictures.asked.borrow().iter().map(|a| a.path.clone()).collect();
-    assert_eq!(asked, ["C:\\links\\Google Drive.lnk"]);
+    until(&mut ui, "shell icons asked", |_| pictures.asked.borrow().len() >= 2);
+    assert!(pictures.asked.borrow().iter().all(|a| a.icon_only));
+    let mut asked: Vec<String> = pictures.asked.borrow().iter().map(|a| a.path.clone()).collect();
+    asked.sort();
+    assert_eq!(asked, ["C:\\links\\Google Drive.lnk", "C:\\links\\notes.txt"]);
     testing::until(
         &mut ui,
         "shortcut icon arrives",

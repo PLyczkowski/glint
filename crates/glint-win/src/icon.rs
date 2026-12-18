@@ -109,6 +109,32 @@ impl SystemIconId {
         let overlay = u8::try_from((raw >> 24) & 0xFF).unwrap_or(0);
         Some(Self { index, overlay })
     }
+
+    /// Resolves the System Image List slot for a file extension (such as `".json"` or `".txt"`, or `"file"` for
+    /// extensionless files) from Windows' file type associations without touching disk.
+    #[must_use]
+    pub fn of_extension(ext: &OsStr) -> Option<Self> {
+        let mut info = SHFILEINFOW::default();
+        // SAFETY: `ext` lives in an `HSTRING` for the duration of the call and `info` is a local of the exact
+        // struct size passed. With `SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES`, Windows queries only the type
+        // association and returns a handle to the shared system image list (no `HICON` is allocated).
+        let found = unsafe {
+            SHGetFileInfoW(
+                &HSTRING::from(ext),
+                FILE_ATTRIBUTE_NORMAL,
+                Some(&raw mut info),
+                size_u32::<SHFILEINFOW>(),
+                SHGFI_SYSICONINDEX | SHGFI_USEFILEATTRIBUTES,
+            )
+        };
+        if found == 0 {
+            return None;
+        }
+        Some(Self {
+            index: info.iIcon,
+            overlay: 0,
+        })
+    }
 }
 
 /// Which System Image List size bucket best serves icons up to `size` pixels (16, 32, or 48).
@@ -316,6 +342,14 @@ mod tests {
         assert!(
             pixels.bgra.as_chunks::<4>().0.iter().any(|pixel| pixel[3] != 0),
             "extracted icon is visible"
+        );
+        let txt_id = SystemIconId::of_extension(OsStr::new(".txt")).expect(".txt system icon id");
+        let txt_icon = Icon::from_system_list(txt_id, 32).expect(".txt icon from system image list");
+        let txt_pixels = txt_icon.pixels().expect(".txt icon pixels");
+        assert!(txt_pixels.width == txt_pixels.height && (16..=64).contains(&txt_pixels.width));
+        assert!(
+            txt_pixels.bgra.as_chunks::<4>().0.iter().any(|pixel| pixel[3] != 0),
+            "extracted extension icon is visible"
         );
     }
 }

@@ -38,6 +38,9 @@ pub struct Thumbnail {
     pub from: ThumbFrom,
     /// Milliseconds the shell spent on it.
     pub ms: f32,
+    /// True when the picture is a transparent shell icon or folder thumbnail rather than a rectangular media preview,
+    /// so the UI renders it cleanly without rounded photo framing or drop shadows.
+    pub is_icon: bool,
 }
 
 /// Why a request got no answer.
@@ -75,17 +78,19 @@ struct Key {
     size: u32,
     modified: i64,
     bytes: u64,
+    icon_only: bool,
 }
 
 impl Key {
     /// The key of a request for `path` at `size` (16 to 1,024 pixels), as the file is: `modified` and `bytes` as its
     /// listing gives them, exactly.
-    fn of(path: &str, size: u32, modified: i64, bytes: u64) -> Key {
+    fn of(path: &str, size: u32, modified: i64, bytes: u64, icon_only: bool) -> Key {
         Key {
             path: path.to_lowercase(),
             size: size.clamp(16, 1024),
             modified,
             bytes,
+            icon_only,
         }
     }
 }
@@ -100,6 +105,7 @@ struct Thumb {
     source: ThumbFrom,
     /// Milliseconds the shell spent on it.
     ms: f32,
+    is_icon: bool,
 }
 
 impl Thumb {
@@ -109,15 +115,17 @@ impl Thumb {
             lasting,
             source: ThumbFrom::Cache,
             ms: 0.0,
+            is_icon: false,
         })
     }
 
-    fn found(pixels: Pixels, source: ThumbFrom, ms: f32) -> Thumb {
+    fn found(pixels: Pixels, source: ThumbFrom, ms: f32, is_icon: bool) -> Thumb {
         Thumb {
             pixels: Some(Arc::new(pixels)),
             lasting: true,
             source,
             ms,
+            is_icon,
         }
     }
 
@@ -128,6 +136,7 @@ impl Thumb {
             lasting: self.lasting,
             from,
             ms: self.ms,
+            is_icon: self.is_icon,
         }
     }
 }
@@ -179,6 +188,7 @@ pub(crate) enum Outcome {
     Found {
         pixels: Pixels,
         ms: f32,
+        is_icon: bool,
     },
     /// Windows doesn't have it cached (only from a lookup).
     NotCached,
@@ -186,6 +196,7 @@ pub(crate) enum Outcome {
     Smaller {
         pixels: Pixels,
         ms: f32,
+        is_icon: bool,
     },
     /// No thumbnail; `lasting` unless it may work next time (a timeout, a busy surrogate).
     Nothing {
@@ -199,6 +210,7 @@ struct Task {
     key: Key,
     path: String,
     size: u32,
+    icon_only: bool,
     phase: Phase,
 }
 
@@ -356,9 +368,11 @@ impl<R> Queue<R> {
                 } else {
                     Run::Running
                 };
+                let icon_only = key.icon_only;
                 return Some(Task {
                     path: job.path.clone(),
                     size: job.size,
+                    icon_only,
                     key,
                     phase,
                 });
@@ -377,8 +391,8 @@ impl<R> Queue<R> {
             && !job.cached_only
             && !job.waiters.is_empty()
         {
-            if let Outcome::Smaller { pixels, ms } = outcome {
-                job.smaller = Some(Thumb::found(pixels, ThumbFrom::Cache, ms));
+            if let Outcome::Smaller { pixels, ms, is_icon } = outcome {
+                job.smaller = Some(Thumb::found(pixels, ThumbFrom::Cache, ms, is_icon));
             }
             job.phase = Phase::Make;
             if job.ahead {
@@ -389,19 +403,19 @@ impl<R> Queue<R> {
             return None;
         }
         let thumb = match outcome {
-            Outcome::Found { pixels, ms } => {
+            Outcome::Found { pixels, ms, is_icon } => {
                 let source = if job.phase == Phase::Lookup {
                     ThumbFrom::Cache
                 } else {
                     ThumbFrom::Made
                 };
-                let thumb = Arc::new(Thumb::found(pixels, source, ms));
+                let thumb = Arc::new(Thumb::found(pixels, source, ms, is_icon));
                 self.memory.put(key.clone(), thumb.clone());
                 thumb
             }
             // Online-only files stay as they are until Windows has a thumbnail of them (making one would
             // download the file), at whatever size it has; that's not kept for once they're downloaded.
-            Outcome::Smaller { pixels, ms } => Arc::new(Thumb::found(pixels, ThumbFrom::Cache, ms)),
+            Outcome::Smaller { pixels, ms, is_icon } => Arc::new(Thumb::found(pixels, ThumbFrom::Cache, ms, is_icon)),
             Outcome::NotCached => Thumb::none(false),
             // Making a bigger one failed: the smaller one Windows has will do (kept unless it may work later).
             Outcome::Nothing { lasting } => {
@@ -556,7 +570,12 @@ fn work(shared: &Shared, makes: bool) -> ! {
         };
         // A bug here mustn't take the thread down with its job left running (its tiles would wait for good).
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            win::outcome(Path::new(&task.path), task.size, task.phase == Phase::Lookup)
+            win::outcome(
+                Path::new(&task.path),
+                task.size,
+                task.phase == Phase::Lookup,
+                task.icon_only,
+            )
         }))
         .unwrap_or(Outcome::Nothing { lasting: false });
         let answer = shared.lock().finish(&task.key, outcome);
@@ -609,6 +628,8 @@ pub struct Ask {
     pub bytes: u64,
     /// Answer from the caches only, without running a handler.
     pub cached_only: bool,
+    /// Resolve only the Windows shell icon (skipping media thumbnail extraction).
+    pub icon_only: bool,
     /// The tab that asks. Its requests are queued and dropped together.
     pub lane: String,
     /// The request's number within `lane`.
@@ -628,10 +649,11 @@ async fn request(state: State<'_, Thumbs>, ask: Ask, ahead: bool) -> Result<Thum
         modified,
         bytes,
         cached_only,
+        icon_only,
         lane,
         seq,
     } = ask;
-    let key = Key::of(&path, size, modified, bytes);
+    let key = Key::of(&path, size, modified, bytes, icon_only);
     // A file in an archive: the thumbnail is made of a temp copy of it (extracted once, within a
     // budget); one that can't be extracted has none.
     if ahead && crate::archive::maybe_inside(&path) {

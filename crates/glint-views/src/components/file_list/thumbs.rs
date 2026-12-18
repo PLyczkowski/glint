@@ -9,7 +9,7 @@ use super::pointer::layout_rows;
 use super::{FileList, Frame};
 use crate::components::file_grid::thumbnail::{Look, Want};
 use crate::kit::prelude::*;
-use glint_model::file_types::{is_picture_or_video, is_shell_icon};
+use glint_model::file_types::{has_shell_icon, is_picture_or_video};
 use std::hash::{Hash, Hasher};
 use std::ops::Range;
 
@@ -17,8 +17,14 @@ use std::ops::Range;
 const OVERSCAN_LINES: usize = 12;
 
 impl FileList {
-    /// Tells the thumbnail service which thumbnails the lines in `lines` (and a few past them) show, if that
-    /// differs from last time, and frees the pictures it let go of.
+    /// Whether `entry` in this list frame asks for a real media thumbnail (picture/video with list thumbnails on)
+    /// rather than a deduplicated Windows shell icon.
+    fn wants_media_thumb(frame: &Frame, entry: &glint_model::entries::FileEntry) -> bool {
+        frame.thumbnails && is_picture_or_video(entry)
+    }
+
+    /// Tells the thumbnail service which thumbnails or shell icons the lines in `lines` (and a few past them) show,
+    /// if that differs from last time, and frees the pictures it let go of.
     pub(super) fn show_thumbnails(&self, frame: &Frame, lines: &Range<usize>, window: &mut Window, cx: &mut App) {
         // The list measures one line first, with a range that isn't what will be shown: telling the service
         // about it would make it drop the real ones and ask for them again.
@@ -38,7 +44,7 @@ impl FileList {
         let wanted = |line: usize| {
             layout_rows::row_of_line(&frame.rows, line)
                 .and_then(|i| frame.rows.get(i))
-                .filter(|entry| is_shell_icon(entry) || (frame.thumbnails && is_picture_or_video(entry)))
+                .filter(|entry| has_shell_icon(entry) || Self::wants_media_thumb(frame, entry))
         };
         for entry in (from..to).filter_map(wanted) {
             (&entry.path, entry.modified, entry.size).hash(&mut hasher);
@@ -48,7 +54,13 @@ impl FileList {
             self.thumbs_shown.set(fingerprint);
             let wants: Vec<Want> = (from..to)
                 .filter_map(wanted)
-                .filter_map(|entry| Want::for_entry(entry, frame.box_px, frame.scale))
+                .filter_map(|entry| {
+                    if Self::wants_media_thumb(frame, entry) {
+                        Want::for_entry(entry, frame.box_px, frame.scale)
+                    } else {
+                        Want::for_icon(entry, frame.box_px, frame.scale)
+                    }
+                })
                 .collect();
             let (viewer, lane) = (self.viewer, frame.lane.clone());
             self.thumbs
@@ -59,10 +71,14 @@ impl FileList {
 
     /// What the icon cell of `entry` draws: its shell icon or thumbnail or stand-in, or None for the kind's icon.
     pub(super) fn look_of(&self, frame: &Frame, entry: &glint_model::entries::FileEntry, cx: &App) -> Option<Look> {
-        if !is_shell_icon(entry) && (!frame.thumbnails || !is_picture_or_video(entry)) {
+        let look = if Self::wants_media_thumb(frame, entry) {
+            self.thumbs.read(cx).look(entry, frame.box_px, frame.scale)
+        } else if has_shell_icon(entry) {
+            self.thumbs.read(cx).look_icon(entry, frame.box_px, frame.scale)
+        } else {
             return None;
-        }
-        match self.thumbs.read(cx).look(entry, frame.box_px, frame.scale) {
+        };
+        match look {
             Look::Icon => None,
             picture => Some(picture),
         }

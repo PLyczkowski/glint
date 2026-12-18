@@ -694,6 +694,7 @@ fn a_late_answer_for_an_old_request_leaves_the_new_one_waiting(cx: &mut TestAppC
         modified: 1,
         bytes: 2,
         cached_only: false,
+        icon_only: false,
         step: 96,
         square: 96.0,
         vector: false,

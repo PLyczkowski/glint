@@ -16,6 +16,8 @@ pub struct Ask {
     pub bytes: u64,
     /// Only from Windows' cache (an online-only file, which making a thumbnail would download).
     pub cached_only: bool,
+    /// Resolve only the Windows shell icon (skipping media thumbnail extraction).
+    pub icon_only: bool,
     /// The tab asking, and the request's number in it.
     pub lane: String,
     pub seq: u32,
@@ -63,6 +65,7 @@ impl ThumbSource for CoreThumbs {
                 modified: ask.modified,
                 bytes: ask.bytes,
                 cached_only: ask.cached_only,
+                icon_only: ask.icon_only,
                 lane: ask.lane,
                 seq: ask.seq,
             };

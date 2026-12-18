@@ -469,7 +469,9 @@ fn picture_square(frame: &Frame, i: usize, entry: &FileEntry, thumb: f32, cx: &A
             .items_center()
             .justify_center()
             .child(crate::art::known_folder(known, px(icon_px), cx)),
-        None if glint_model::file_types::is_shell_icon(entry) => icon_square(&look, kind, thumb, icon_px, true, cx),
+        None if entry.dir || look.is_icon() || glint_model::file_types::is_shell_icon(entry) => {
+            icon_square(&look, kind, thumb, icon_px, true, cx)
+        }
         None => thumbnail_square(&look, kind, thumb, icon_px, true, cx),
     };
     // How it differs from the other pane, over the thumbnail.

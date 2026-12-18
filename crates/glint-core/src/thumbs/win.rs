@@ -62,51 +62,91 @@ pub(crate) fn warm_up() {
     }
 }
 
-pub(crate) fn outcome(path: &Path, size: u32, lookup: bool) -> Outcome {
+pub(crate) fn outcome(path: &Path, size: u32, lookup: bool, icon_only: bool) -> Outcome {
     let started = Instant::now();
-    // Shortcuts (.lnk, .url) and executables (.exe) have real Windows shell icons (resolving target folders,
-    // drives, apps, and shortcut arrow overlays). Resolve them via Windows' System Image List with process-wide
-    // deduplication by `(SystemIconId, size_bucket)` right in the fast lookup phase.
-    if is_shell_icon_path(path) {
+    let ms = || nearest_f32(started.elapsed().as_secs_f64() * 1000.0);
+    // Per-instance shell icons (shortcuts, executables, icon files) and explicit icon-only asks (list view
+    // regular files or list thumbnails disabled) resolve straight from the deduplicated System Image List cache.
+    if icon_only || is_per_instance_shell_icon(path) {
         return match cached_shell_icon(path, size) {
             Some(pixels) => Outcome::Found {
                 pixels,
-                ms: nearest_f32(started.elapsed().as_secs_f64() * 1000.0),
+                ms: ms(),
+                is_icon: true,
+            },
+            None => Outcome::Nothing { lasting: true },
+        };
+    }
+    let dir = path.is_dir();
+    if !dir && size <= 48 && !is_picture_or_video_path(path) {
+        return match cached_shell_icon(path, size) {
+            Some(pixels) => Outcome::Found {
+                pixels,
+                ms: ms(),
+                is_icon: true,
             },
             None => Outcome::Nothing { lasting: true },
         };
     }
     // A type Windows has no thumbnail handler for, and Glint makes its own of: nothing is cached to
     // look up, so it's made with the rest, on the threads that make.
-    if own_thumbnail(path) {
+    if !dir && own_thumbnail(path) {
         if lookup {
             return Outcome::NotCached;
         }
         return match pdf_page(path, size) {
             Ok(pixels) => Outcome::Found {
                 pixels,
-                ms: nearest_f32(started.elapsed().as_secs_f64() * 1000.0),
+                ms: ms(),
+                is_icon: false,
             },
-            Err(_) => Outcome::Nothing { lasting: true },
+            Err(_) => match cached_shell_icon(path, size) {
+                Some(pixels) => Outcome::Found {
+                    pixels,
+                    ms: ms(),
+                    is_icon: true,
+                },
+                None => Outcome::Nothing { lasting: true },
+            },
         };
     }
     let made = if lookup {
         from_shell(path, size, true)
-    } else if photo_provider(path) {
+    } else if !dir && photo_provider(path) {
         made_here(path, size)
     } else {
         from_shell(path, size, false)
     };
-    let ms = || nearest_f32(started.elapsed().as_secs_f64() * 1000.0);
     match made {
-        Ok(pixels) if lookup && from_smaller_size(pixels.width, pixels.height, size) => {
-            Outcome::Smaller { pixels, ms: ms() }
-        }
-        Ok(pixels) => Outcome::Found { pixels, ms: ms() },
-        Err(e) if lookup && NOT_CACHED.contains(&e.code()) => Outcome::NotCached,
-        Err(e) => Outcome::Nothing {
-            lasting: !TRANSIENT.contains(&e.code()),
+        Ok(pixels) if lookup && from_smaller_size(pixels.width, pixels.height, size) => Outcome::Smaller {
+            pixels,
+            ms: ms(),
+            is_icon: dir,
         },
+        Ok(pixels) => Outcome::Found {
+            pixels,
+            ms: ms(),
+            is_icon: dir,
+        },
+        Err(e) if lookup && NOT_CACHED.contains(&e.code()) => Outcome::NotCached,
+        Err(e) => {
+            // Non-directory files without a Windows thumbnail (code, text, config, archives, etc.) fall back to
+            // their deduplicated Windows shell icon so grid and list views show authentic file icons everywhere.
+            if !dir
+                && !TRANSIENT.contains(&e.code())
+                && path.exists()
+                && let Some(pixels) = cached_shell_icon(path, size)
+            {
+                return Outcome::Found {
+                    pixels,
+                    ms: ms(),
+                    is_icon: true,
+                };
+            }
+            Outcome::Nothing {
+                lasting: !TRANSIENT.contains(&e.code()),
+            }
+        }
     }
 }
 
@@ -278,18 +318,65 @@ fn user_choice(ext: &str) -> Option<String> {
 /// Maximum unique `(SystemIconId, bucket)` bitmaps kept in the deduplicated shell icon cache.
 const MAX_SYSTEM_ICONS: usize = 512;
 
-/// Whether `path` should resolve its real Windows shell icon via the deduplicated System Image List cache.
-fn is_shell_icon_path(path: &Path) -> bool {
+/// Maximum unique extension -> `SystemIconId` mappings kept in the extension lookup cache.
+const MAX_EXT_ICONS: usize = 1024;
+
+/// Whether `path`'s Windows shell icon varies per file on disk (requiring a per-path lookup) rather than being
+/// shared by all files with the same extension.
+fn is_per_instance_shell_icon(path: &Path) -> bool {
     path.extension().and_then(|e| e.to_str()).is_some_and(|ext| {
-        ext.eq_ignore_ascii_case("lnk") || ext.eq_ignore_ascii_case("url") || ext.eq_ignore_ascii_case("exe")
+        matches!(
+            ext.to_ascii_lowercase().as_str(),
+            "lnk" | "url" | "exe" | "ico" | "cur" | "ani" | "scr" | "msi"
+        )
     })
 }
 
+/// Whether `path` has a picture or video extension that may carry a thumbnail at list icon sizes.
+fn is_picture_or_video_path(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|ext| glint_model::file_types::is_picture_or_video_ext(&ext.to_ascii_lowercase()))
+}
+
+/// Resolves the `SystemIconId` for `path`: per-file on disk for shortcuts/executables/icons, and cached by
+/// lowercased extension with zero disk I/O for all other regular files.
+fn system_icon_id_for(path: &Path) -> Option<SystemIconId> {
+    if is_per_instance_shell_icon(path) {
+        return SystemIconId::of_path(path);
+    }
+    static EXT_IDS: OnceLock<Mutex<HashMap<String, Option<SystemIconId>>>> = OnceLock::new();
+    let key = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    let map = EXT_IDS.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Ok(guard) = map.lock()
+        && let Some(hit) = guard.get(&key)
+    {
+        return *hit;
+    }
+    let query = if key.is_empty() {
+        "file".to_string()
+    } else {
+        format!(".{key}")
+    };
+    let id = SystemIconId::of_extension(OsStr::new(&query));
+    if let Ok(mut guard) = map.lock() {
+        if guard.len() >= MAX_EXT_ICONS {
+            guard.clear();
+        }
+        guard.insert(key, id);
+    }
+    id
+}
+
 /// Resolves `path`'s Windows shell icon, deduplicated across all files and shortcuts that share the same System
-/// Image List slot and overlay (for example every folder shortcut shares one extracted bitmap).
+/// Image List slot and overlay (for example every `.json` file or every folder shortcut shares one bitmap).
 fn cached_shell_icon(path: &Path, size: u32) -> Option<Pixels> {
     static CACHE: OnceLock<Mutex<HashMap<(SystemIconId, u32), Pixels>>> = OnceLock::new();
-    let id = SystemIconId::of_path(path)?;
+    let id = system_icon_id_for(path)?;
     let bucket = if size <= 48 {
         system_icon_bucket(size)
     } else {

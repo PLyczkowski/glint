@@ -12,6 +12,8 @@ pub struct Drawn {
     /// How much of the picture shows, 0 to 1: under 1 for the moment after a file's first picture came in, while it
     /// fades in over its icon ([`super::Thumbnails::look_arriving`]); always 1 from [`super::Thumbnails::look`].
     pub shown: f32,
+    /// True for transparent shell icons and folder thumbnails that should render without photo print framing.
+    pub is_icon: bool,
 }
 
 /// How long a file's first picture takes to fade in over its icon.
@@ -34,6 +36,12 @@ impl Look {
     #[must_use]
     pub fn arriving(&self) -> bool {
         matches!(self, Look::Picture(drawn) if drawn.shown < 1.)
+    }
+
+    /// True when the picture is a transparent shell icon or folder thumbnail rather than a rectangular media print.
+    #[must_use]
+    pub fn is_icon(&self) -> bool {
+        matches!(self, Look::Picture(drawn) | Look::StandIn(drawn) if drawn.is_icon)
     }
 }
 
@@ -95,8 +103,8 @@ fn square_inner(look: &Look, kind: &Kind, box_px: f32, icon_px: f32, bottom: boo
                 square
             };
             // A tile's own picture is a small print: rounded, lifted off the sheet. A row's stays a plain square
-            // with its corners just taken off; a stand-in or transparent shell icon gets neither.
-            let print = framed && !matches!(look, Look::StandIn(_));
+            // with its corners just taken off; a stand-in, folder thumbnail, or transparent shell icon gets neither.
+            let print = framed && !drawn.is_icon && !matches!(look, Look::StandIn(_));
             let picture = img(drawn.image.clone())
                 .w(px(drawn.width))
                 .h(px(drawn.height))

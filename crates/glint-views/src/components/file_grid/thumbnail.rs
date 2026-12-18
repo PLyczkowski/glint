@@ -47,6 +47,10 @@ const NONE_COST: usize = 64;
 /// An SVG the grid draws itself, up to this size (`MAX_SVG`): Windows has no thumbnail handler for SVG as it comes.
 const MAX_SVG: u64 = 4 << 20;
 
+/// Minimum tile square (logical pixels) at which folders ask Windows for a live folder thumbnail with peeking
+/// image previews. Smaller list-view rows keep the crisp vector folder icon.
+const FOLDER_THUMB_MIN_SQUARE: f32 = 48.0;
+
 /// What an answer says besides its picture.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Header {
@@ -55,6 +59,8 @@ pub struct Header {
     pub from: Origin,
     /// Milliseconds the shell spent on it.
     pub ms: f32,
+    /// True when the picture is a transparent shell icon or folder thumbnail rather than a media preview.
+    pub is_icon: bool,
 }
 
 impl Header {
@@ -63,6 +69,7 @@ impl Header {
             lasting: thumb.lasting,
             from: thumb.from,
             ms: thumb.ms,
+            is_icon: thumb.is_icon,
         }
     }
 }
@@ -79,18 +86,26 @@ struct Key {
     modified: i64,
     bytes: u64,
     cloud: bool,
+    icon_only: bool,
 }
 
 /// A [`Key`]'s fields, however they are held: lets a map of keys be asked with a path still in a reusable buffer,
 /// so that looking a tile up each frame allocates nothing (a `HashMap<Key, _>` can only be asked with a `&Key`,
 /// which needs its own `String`).
 trait KeyParts {
-    fn parts(&self) -> (&str, u32, i64, u64, bool);
+    fn parts(&self) -> (&str, u32, i64, u64, bool, bool);
 }
 
 impl KeyParts for Key {
-    fn parts(&self) -> (&str, u32, i64, u64, bool) {
-        (&self.path, self.step, self.modified, self.bytes, self.cloud)
+    fn parts(&self) -> (&str, u32, i64, u64, bool, bool) {
+        (
+            &self.path,
+            self.step,
+            self.modified,
+            self.bytes,
+            self.cloud,
+            self.icon_only,
+        )
     }
 }
 
@@ -101,11 +116,19 @@ struct KeyRef<'a> {
     modified: i64,
     bytes: u64,
     cloud: bool,
+    icon_only: bool,
 }
 
 impl KeyParts for KeyRef<'_> {
-    fn parts(&self) -> (&str, u32, i64, u64, bool) {
-        (self.path, self.step, self.modified, self.bytes, self.cloud)
+    fn parts(&self) -> (&str, u32, i64, u64, bool, bool) {
+        (
+            self.path,
+            self.step,
+            self.modified,
+            self.bytes,
+            self.cloud,
+            self.icon_only,
+        )
     }
 }
 
@@ -163,6 +186,8 @@ pub struct Want {
     pub modified: i64,
     pub bytes: u64,
     pub cached_only: bool,
+    /// Resolve only the Windows shell icon (used in list view for regular files or when list thumbnails are off).
+    pub icon_only: bool,
     /// The size to ask for, in device pixels (`glint_model::grid::thumb_step`).
     pub step: u32,
     /// The square it fits in, in logical pixels: a stand-in from another size must not be far smaller.
@@ -173,18 +198,37 @@ pub struct Want {
 
 impl Want {
     /// What a tile of `square` logical pixels (at a window `scale` of device pixels to one) asks for `entry`;
-    /// `None` for what has no thumbnail to ask for: a folder, an item in an archive Glint can't read (locked) or one
-    /// that only lists, and an item whose path isn't Unicode.
+    /// `None` for what has no thumbnail to ask for: a folder at list-icon sizes or inside an archive, an item in an
+    /// archive Glint can't read (locked), and an item whose path isn't Unicode.
     #[must_use]
     pub fn for_entry(entry: &FileEntry, square: f32, scale: f32) -> Option<Want> {
         Some(Want {
-            path: picture_path(entry)?.to_owned(),
+            path: picture_path_at(entry, square)?.to_owned(),
             modified: entry.modified,
             bytes: entry.size,
             cached_only: is_online_only(entry),
+            icon_only: false,
             step: thumb_step(square, scale),
             square,
             vector: is_vector(entry),
+        })
+    }
+
+    /// Asks only for `entry`'s deduplicated Windows shell icon (skipping media thumbnail extraction).
+    #[must_use]
+    pub fn for_icon(entry: &FileEntry, square: f32, scale: f32) -> Option<Want> {
+        if entry.dir || is_archived(entry) || is_locked(entry) {
+            return None;
+        }
+        Some(Want {
+            path: entry.path.to_str()?.to_owned(),
+            modified: entry.modified,
+            bytes: entry.size,
+            cached_only: false,
+            icon_only: true,
+            step: thumb_step(square, scale),
+            square,
+            vector: false,
         })
     }
 
@@ -197,21 +241,26 @@ impl Want {
             modified: self.modified,
             bytes: self.bytes,
             cloud: self.cached_only,
+            icon_only: self.icon_only,
         }
     }
 }
 
-/// Whether Windows can have a thumbnail of this item at all. An SVG counts: the service draws it ([`is_vector`]) rather
-/// than asking Windows, which has no handler for SVG as it comes.
+/// Whether Windows can have a thumbnail of this item at grid sizes. Folders on disk qualify for Windows' live
+/// folder thumbnails, and SVGs count because the service draws them ([`is_vector`]).
 #[must_use]
 pub fn is_eligible(entry: &FileEntry) -> bool {
-    picture_path(entry).is_some()
+    picture_path_at(entry, FOLDER_THUMB_MIN_SQUARE).is_some()
 }
 
-/// The path that `entry`'s pictures are asked for and kept by, if it can have any. The service takes paths as text,
-/// so an item whose path isn't Unicode keeps its icon.
-fn picture_path(entry: &FileEntry) -> Option<&str> {
-    if entry.dir || is_locked(entry) {
+/// The path that `entry`'s pictures are asked for and kept by at `square` logical pixels, if it can have any.
+/// Folders on disk ask for Windows' live folder thumbnails at grid sizes (`>= 48 px`); smaller list icons and
+/// archived folders keep Glint's vector folder icon.
+fn picture_path_at(entry: &FileEntry, square: f32) -> Option<&str> {
+    if is_locked(entry) {
+        return None;
+    }
+    if entry.dir && (is_archived(entry) || square < FOLDER_THUMB_MIN_SQUARE) {
         return None;
     }
     entry.path.to_str()
@@ -273,6 +322,7 @@ struct Held {
     /// The square it was asked for, in logical pixels.
     square: f32,
     cost: usize,
+    is_icon: bool,
 }
 
 /// A file's latest picture, whatever its size: the key it is held under, and the square it was asked for.
@@ -606,6 +656,7 @@ impl Thumbnails {
             modified: want.modified,
             bytes: want.bytes,
             cached_only: want.cached_only,
+            icon_only: want.icon_only,
             lane: lane.to_string(),
             seq,
             ahead,
@@ -641,7 +692,7 @@ impl Thumbnails {
                 this.drawing.remove(&key);
                 // A drawing that failed keeps the file's icon.
                 if !this.held.contains(&key) {
-                    this.hold(key, drawn, square);
+                    this.hold(key, drawn, square, false);
                 }
                 this.evict();
                 this.arrived(cx);
@@ -672,7 +723,7 @@ impl Thumbnails {
                 // A file with no thumbnail yet (online-only, or its handler timed out) is asked again next time
                 // it is shown.
                 if !self.held.contains(&key) && (image.is_some() || header.lasting) {
-                    self.hold(key, image, square);
+                    self.hold(key, image, square, header.is_icon);
                 }
             }
             Err(error) => {
@@ -695,7 +746,7 @@ impl Thumbnails {
                     }
                 } else {
                     // A thumbnail that failed isn't asked for again.
-                    self.hold(key, None, square);
+                    self.hold(key, None, square, false);
                 }
             }
         }
@@ -722,13 +773,13 @@ impl Thumbnails {
     }
 
     /// Keeps a picture (`hold`), as the file's latest.
-    fn hold(&mut self, key: Key, image: Option<Arc<RenderImage>>, square: f32) {
+    fn hold(&mut self, key: Key, image: Option<Arc<RenderImage>>, square: f32, is_icon: bool) {
         let px = image.as_deref().map_or((0, 0), pixels_of);
         let bytes = (px.0 as usize).saturating_mul(px.1 as usize).saturating_mul(4);
         let cost = if bytes == 0 { NONE_COST } else { bytes };
         // The file's first picture fades in over its icon; one that replaces another size's doesn't.
         let since = (image.is_some() && !self.latest.contains(&key.path)).then(Instant::now);
-        if image.is_some() {
+        if image.is_some() && !key.icon_only {
             self.latest.insert(key.path.clone(), Latest { key: key.clone() });
         }
         self.held_bytes += cost;
@@ -740,6 +791,7 @@ impl Thumbnails {
                 px,
                 square,
                 cost,
+                is_icon,
             },
         ) {
             self.held_bytes = self.held_bytes.saturating_sub(old.cost);
@@ -774,7 +826,13 @@ impl Thumbnails {
     /// size's picture, else another size's as a stand-in while it comes (unless far smaller), else the icon.
     #[must_use]
     pub fn look(&self, entry: &FileEntry, square: f32, scale: f32) -> Look {
-        self.look_at(entry, square, scale, false)
+        self.look_at(entry, square, scale, false, false)
+    }
+
+    /// Looks up a shell icon previously requested with [`Want::for_icon`].
+    #[must_use]
+    pub fn look_icon(&self, entry: &FileEntry, square: f32, scale: f32) -> Look {
+        self.look_at(entry, square, scale, false, true)
     }
 
     /// [`Thumbnails::look`], with a file's first picture fading in for a moment after it comes ([`Drawn::shown`]
@@ -782,15 +840,21 @@ impl Thumbnails {
     /// (`window.request_animation_frame()`), or the picture would stay half there.
     #[must_use]
     pub fn look_arriving(&self, entry: &FileEntry, square: f32, scale: f32) -> Look {
-        self.look_at(entry, square, scale, true)
+        self.look_at(entry, square, scale, true, false)
     }
 
-    fn look_at(&self, entry: &FileEntry, square: f32, scale: f32, arriving: bool) -> Look {
-        let Some(text) = picture_path(entry) else {
+    fn look_at(&self, entry: &FileEntry, square: f32, scale: f32, arriving: bool, icon_only: bool) -> Look {
+        let Some(text) = (if icon_only {
+            (!entry.dir && !is_archived(entry) && !is_locked(entry))
+                .then(|| entry.path.to_str())
+                .flatten()
+        } else {
+            picture_path_at(entry, square)
+        }) else {
             return Look::Icon;
         };
         let step = thumb_step(square, scale);
-        let cloud = is_online_only(entry);
+        let cloud = !icon_only && is_online_only(entry);
         LOWERED.with_borrow_mut(|path| {
             lower_into(text, path);
             let key = KeyRef {
@@ -799,6 +863,7 @@ impl Thumbnails {
                 modified: entry.modified,
                 bytes: entry.size,
                 cloud,
+                icon_only,
             };
             match self.held.get_by::<dyn KeyParts>(&key) {
                 // This size's picture is in.
@@ -806,6 +871,7 @@ impl Thumbnails {
                     image: Some(image),
                     px,
                     since,
+                    is_icon,
                     ..
                 }) => {
                     let (w, h) = (nearest_f32(px.0) / scale, nearest_f32(px.1) / scale);
@@ -819,10 +885,12 @@ impl Thumbnails {
                         width,
                         height,
                         shown,
+                        is_icon: *is_icon,
                     })
                 }
                 // It has none, for good: the icon.
                 Some(Held { image: None, .. }) => Look::Icon,
+                None if icon_only => Look::Icon,
                 None => self.stand_in(key.path, square, scale),
             }
         })
@@ -838,6 +906,7 @@ impl Thumbnails {
                 image: Some(image),
                 px,
                 square: asked,
+                is_icon,
                 ..
             }) if asked * 4.0 >= square => {
                 let (w, h) = (nearest_f32(px.0) / scale, nearest_f32(px.1) / scale);
@@ -847,6 +916,7 @@ impl Thumbnails {
                     width,
                     height,
                     shown: 1.,
+                    is_icon: *is_icon,
                 })
             }
             _ => Look::Icon,

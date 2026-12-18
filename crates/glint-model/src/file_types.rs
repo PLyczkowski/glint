@@ -597,20 +597,37 @@ pub fn type_group(entry: &FileEntry) -> &'static TypeGroup {
     kind_of(entry).group
 }
 
+/// Whether a lowercased file extension (without leading dot) is a picture or video.
+#[must_use]
+pub fn is_picture_or_video_ext(ext: &str) -> bool {
+    BY_EXT
+        .get(ext)
+        .is_some_and(|kind| *kind.group == G.images || *kind.group == G.video)
+}
+
 /// Pictures and videos: what a thumbnail in the list's icon column tells apart better than an icon.
 #[must_use]
 pub fn is_picture_or_video(entry: &FileEntry) -> bool {
-    if entry.dir {
-        return false;
-    }
-    let group = kind_of(entry).group;
-    *group == G.images || *group == G.video
+    !entry.dir && is_picture_or_video_ext(entry.ext())
 }
 
-/// Shortcuts and executables whose real Windows shell icon identifies them better than a generic extension icon.
+/// Shortcuts, executables and icon files whose real Windows shell icon varies per file on disk rather than by
+/// extension alone.
 #[must_use]
 pub fn is_shell_icon(entry: &FileEntry) -> bool {
-    !entry.dir && !crate::entries::is_archived(entry) && matches!(entry.ext(), "lnk" | "url" | "exe")
+    !entry.dir
+        && !crate::entries::is_archived(entry)
+        && matches!(
+            entry.ext(),
+            "lnk" | "url" | "exe" | "ico" | "cur" | "ani" | "scr" | "msi"
+        )
+}
+
+/// Whether `entry` is a regular file on disk that can display its real Windows shell icon (deduplicated by
+/// extension or per-instance for shortcuts/apps).
+#[must_use]
+pub fn has_shell_icon(entry: &FileEntry) -> bool {
+    !entry.dir && !crate::entries::is_archived(entry)
 }
 
 /// A video (by its type), whose tile can be scrubbed.

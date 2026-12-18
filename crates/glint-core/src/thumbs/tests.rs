@@ -7,6 +7,7 @@ fn key(path: &str) -> Key {
         size: 96,
         modified: 1,
         bytes: 2,
+        icon_only: false,
     }
 }
 
@@ -43,6 +44,7 @@ fn found() -> Outcome {
     Outcome::Found {
         pixels: px(&[1, 2, 3]),
         ms: 1.5,
+        is_icon: false,
     }
 }
 
@@ -257,7 +259,8 @@ fn makes_what_windows_has_only_at_a_smaller_size() {
             &task.key,
             Outcome::Smaller {
                 pixels: px(&[9]),
-                ms: 1.0
+                ms: 1.0,
+                is_icon: false,
             }
         )
         .is_none(),
@@ -278,6 +281,7 @@ fn makes_what_windows_has_only_at_a_smaller_size() {
         Outcome::Smaller {
             pixels: px(&[9]),
             ms: 1.0,
+            is_icon: false,
         },
     );
     let make = q.next(true).unwrap();
@@ -296,6 +300,7 @@ fn makes_what_windows_has_only_at_a_smaller_size() {
             Outcome::Smaller {
                 pixels: px(&[9]),
                 ms: 1.0,
+                is_icon: false,
             },
         )
         .unwrap();
@@ -313,7 +318,8 @@ fn makes_what_windows_has_only_at_a_smaller_size() {
             &task.key,
             Outcome::Smaller {
                 pixels: px(&[9]),
-                ms: 1.0
+                ms: 1.0,
+                is_icon: false,
             }
         )
         .map(|(_, r)| r),
@@ -364,7 +370,7 @@ fn remembers_files_without_thumbnails_unless_it_may_work_later() {
 
 #[test]
 fn memory_drops_the_least_recently_used() {
-    let thumb = |n: usize| Arc::new(Thumb::found(px(&vec![0; n]), ThumbFrom::Made, 0.0));
+    let thumb = |n: usize| Arc::new(Thumb::found(px(&vec![0; n]), ThumbFrom::Made, 0.0, false));
     let mut memory = Memory::new(3 * (100 + 128));
     memory.put(key("a"), thumb(100));
     memory.put(key("b"), thumb(100));
@@ -381,7 +387,7 @@ fn memory_drops_the_least_recently_used() {
 
 #[test]
 fn answers_share_the_pixels_and_say_where_they_came_from() {
-    let thumb = Thumb::found(px(&[1, 2, 3, 255]), ThumbFrom::Made, 2.5);
+    let thumb = Thumb::found(px(&[1, 2, 3, 255]), ThumbFrom::Made, 2.5, false);
     let answer = thumb.answer(ThumbFrom::Memory);
     assert_eq!((answer.from, answer.ms, answer.lasting), (ThumbFrom::Memory, 2.5, true));
     assert!(
@@ -416,7 +422,7 @@ fn reads_windows_thumbnails() {
     win::init_thread(false);
     let wallpaper = r"C:\Windows\Web\Wallpaper\Windows\img0.jpg";
     if Path::new(wallpaper).exists() {
-        let made = win::outcome(Path::new(wallpaper), 96, false);
+        let made = win::outcome(Path::new(wallpaper), 96, false, false);
         let Outcome::Found { pixels, .. } = made else {
             panic!("no thumbnail of {wallpaper}: {made:?}")
         };
@@ -424,13 +430,17 @@ fn reads_windows_thumbnails() {
         assert!(width == 96 && (40..=96).contains(&height), "{width}x{height}");
         assert_eq!(pixels.bgra.len(), (width * height * 4) as usize);
         assert!(
-            matches!(win::outcome(Path::new(wallpaper), 96, true), Outcome::Found { .. }),
+            matches!(
+                win::outcome(Path::new(wallpaper), 96, true, false),
+                Outcome::Found { .. }
+            ),
             "cached now"
         );
     }
+    // Existing non-media files fall back to their Windows shell icon (marked as icon, not media thumbnail).
     assert!(matches!(
-        win::outcome(Path::new(r"C:\Windows\win.ini"), 96, false),
-        Outcome::Nothing { lasting: true }
+        win::outcome(Path::new(r"C:\Windows\win.ini"), 96, false, false),
+        Outcome::Found { is_icon: true, .. }
     ));
     // Only photo types are made in this process; text files have no handler, nameless ones no type.
     assert!(
@@ -438,7 +448,7 @@ fn reads_windows_thumbnails() {
             && !win::photo_provider(Path::new(r"C:\Windows\no-extension"))
     );
     assert!(matches!(
-        win::outcome(Path::new(r"C:\no\such\file.jpg"), 96, true),
+        win::outcome(Path::new(r"C:\no\such\file.jpg"), 96, true, false),
         Outcome::Nothing { lasting: true }
     ));
 }
@@ -498,9 +508,9 @@ fn draws_a_pdfs_first_page() {
 #[test]
 fn a_request_keys_the_files_time_and_size_exactly() {
     let big = (1u64 << 53) + 1;
-    let key = Key::of("C:\\Films\\Big.MKV", 4096, i64::MAX - 1, big);
+    let key = Key::of("C:\\Films\\Big.MKV", 4096, i64::MAX - 1, big, false);
     assert_eq!(key.bytes, big);
     assert_eq!(key.modified, i64::MAX - 1);
-    assert_ne!(key, Key::of("C:\\Films\\Big.MKV", 4096, i64::MAX - 1, big - 1));
+    assert_ne!(key, Key::of("C:\\Films\\Big.MKV", 4096, i64::MAX - 1, big - 1, false));
     assert_eq!((key.path.as_str(), key.size), ("c:\\films\\big.mkv", 1024));
 }

@@ -50,7 +50,7 @@ impl ColumnsView {
                 None => pill,
             }
         });
-        let picture = if glint_model::file_types::is_shell_icon(entry) {
+        let picture = if entry.dir || look.is_icon() || glint_model::file_types::is_shell_icon(entry) {
             thumbnail::icon_square(&look, kind_of(entry), THUMB, 56., false, cx)
         } else {
             thumbnail::thumbnail_square(&look, kind_of(entry), THUMB, 56., false, cx)
