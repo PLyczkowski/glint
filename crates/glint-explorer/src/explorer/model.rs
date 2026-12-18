@@ -42,6 +42,7 @@ const FLASH_FOR: Duration = Duration::from_millis(1200);
 pub(super) struct ClosedTab {
     pub location: Location,
     pub view: ViewMode,
+    pub custom_name: Option<String>,
     pub pane: usize,
     pub index: usize,
 }

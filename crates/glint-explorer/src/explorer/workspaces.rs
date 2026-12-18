@@ -26,19 +26,33 @@ impl Explorer {
             panes: self
                 .panes
                 .iter()
-                .map(|pane| SessionPane {
-                    paths: pane
+                .map(|pane| {
+                    let pinned_vec: Vec<bool> = pane
                         .tabs
                         .iter()
-                        .map(|id| self.tabs.get(id).map_or_else(Location::default, |t| t.location.clone()))
-                        .collect(),
-                    active: pane.tabs.iter().position(|&t| t == pane.active).unwrap_or(0),
-                    views: Some(
-                        pane.tabs
+                        .map(|id| self.tabs.get(id).is_some_and(|t| t.pinned))
+                        .collect();
+                    let names_vec: Vec<Option<String>> = pane
+                        .tabs
+                        .iter()
+                        .map(|id| self.tabs.get(id).and_then(|t| t.custom_name.clone()))
+                        .collect();
+                    SessionPane {
+                        paths: pane
+                            .tabs
                             .iter()
-                            .map(|id| self.tabs.get(id).map_or(ViewMode::List, |t| t.view))
+                            .map(|id| self.tabs.get(id).map_or_else(Location::default, |t| t.location.clone()))
                             .collect(),
-                    ),
+                        active: pane.tabs.iter().position(|&t| t == pane.active).unwrap_or(0),
+                        views: Some(
+                            pane.tabs
+                                .iter()
+                                .map(|id| self.tabs.get(id).map_or(ViewMode::List, |t| t.view))
+                                .collect(),
+                        ),
+                        pinned: pinned_vec.iter().any(|&p| p).then_some(pinned_vec),
+                        names: names_vec.iter().any(Option::is_some).then_some(names_vec),
+                    }
                 })
                 .collect(),
         };
@@ -97,6 +111,14 @@ impl Explorer {
                         key: s.key.clone(),
                         top: s.top,
                     });
+                let pinned = pane.pinned.as_ref().and_then(|p| p.get(i)).copied().unwrap_or(false);
+                let custom_name = pane
+                    .names
+                    .as_ref()
+                    .and_then(|n| n.get(i))
+                    .and_then(|s| s.as_deref())
+                    .map(glint_model::store::clean_tab_name)
+                    .filter(|s| !s.is_empty());
                 let kept = order
                     .iter()
                     .copied()
@@ -106,6 +128,8 @@ impl Explorer {
                         tab.view = view;
                         changed_view.push(tab.id);
                     }
+                    tab.pinned = pinned;
+                    tab.custom_name = custom_name;
                     if scroll.is_some() {
                         tab.scroll = scroll;
                     }
@@ -115,6 +139,8 @@ impl Explorer {
                 } else {
                     let id = self.new_tab_id();
                     let mut tab = Tab::blank(id, location.clone(), view, None);
+                    tab.pinned = pinned;
+                    tab.custom_name = custom_name;
                     tab.scroll = scroll;
                     tabs.insert(id, tab);
                     id

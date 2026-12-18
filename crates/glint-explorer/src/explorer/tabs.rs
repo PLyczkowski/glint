@@ -21,6 +21,16 @@ fn neighbour(tabs: &[TabId], at: usize) -> Option<TabId> {
 }
 
 impl Explorer {
+    /// Number of pinned tabs at the start of `pane`.
+    fn pinned_count(&self, pane: usize) -> usize {
+        self.panes.get(pane).map_or(0, |p| {
+            p.tabs
+                .iter()
+                .filter(|id| self.tabs.get(id).is_some_and(|t| t.pinned))
+                .count()
+        })
+    }
+
     /// Adds a tab for `location` to `pane`, after `after` (default: the pane's active tab), shown as `view`
     /// (default: the active tab's), with `select` selected once it opens. Does not show it.
     pub(super) fn add_tab(
@@ -36,14 +46,16 @@ impl Explorer {
             .unwrap_or(ViewMode::List);
         let id = self.new_tab_id();
         let pane = if pane < self.panes.len() { pane } else { 0 };
+        let pinned = self.pinned_count(pane);
         if let Some(p) = self.panes.get_mut(pane) {
             let reference = after.unwrap_or(p.active);
-            // After the reference tab; at the end when it isn't in this pane.
+            // After the reference tab (never before pinned tabs); at the end when it isn't in this pane.
             let at = p
                 .tabs
                 .iter()
                 .position(|&t| t == reference)
-                .map_or(p.tabs.len(), |i| i + 1);
+                .map_or(p.tabs.len(), |i| i + 1)
+                .max(pinned);
             p.tabs.insert(at, id);
         }
         self.tabs.insert(id, Tab::blank(id, location, view, select));
@@ -230,6 +242,7 @@ impl Explorer {
         self.closed_tabs.push(ClosedTab {
             location: tab.location.clone(),
             view: tab.view,
+            custom_name: tab.custom_name.clone(),
             pane,
             index,
         });
@@ -238,10 +251,57 @@ impl Explorer {
         }
     }
 
-    /// Closes a tab (the active one by default). A pane's only tab closes that pane in dual-pane view; the
-    /// last tab of all stays.
+    /// Pins or unpins `id`. Pinned tabs stay grouped at the start of their pane and cannot be closed until unpinned.
+    pub fn toggle_pin_tab(&mut self, id: TabId, cx: &mut Context<Self>) {
+        let Some(pane) = self.pane_of(id) else {
+            return;
+        };
+        let Some(tab) = self.tabs.get_mut(&id) else {
+            return;
+        };
+        let now_pinned = !tab.pinned;
+        tab.pinned = now_pinned;
+        let pinned_other = self.panes.get(pane).map_or(0, |p| {
+            p.tabs
+                .iter()
+                .filter(|&&t| t != id && self.tabs.get(&t).is_some_and(|tab| tab.pinned))
+                .count()
+        });
+        if let Some(p) = self.panes.get_mut(pane)
+            && let Some(at) = p.tabs.iter().position(|&t| t == id)
+        {
+            p.tabs.remove(at);
+            // Both pinning (end of pinned group) and unpinning (start of unpinned group) land at `pinned_other`.
+            let dest = pinned_other.min(p.tabs.len());
+            p.tabs.insert(dest, id);
+        }
+        cx.emit(ExplorerEvent::TabsChanged);
+        self.changed(cx);
+    }
+
+    /// Sets or clears a tab's custom display name. Passing blank text clears the custom name so the folder's own
+    /// name is shown again.
+    pub fn rename_tab(&mut self, id: TabId, name: &str, cx: &mut Context<Self>) {
+        let cleaned = glint_model::store::clean_tab_name(name);
+        let next = (!cleaned.is_empty()).then_some(cleaned);
+        let Some(tab) = self.tabs.get_mut(&id) else {
+            return;
+        };
+        if tab.custom_name == next {
+            return;
+        }
+        tab.custom_name = next;
+        cx.emit(ExplorerEvent::TabsChanged);
+        self.changed(cx);
+    }
+
+    /// Closes a tab (the active one by default). Pinned tabs are ignored until unpinned. A pane's only tab closes
+    /// that pane in dual-pane view; the last tab of all stays.
     pub fn close_tab(&mut self, id: Option<TabId>, cx: &mut Context<Self>) {
         let id = id.unwrap_or_else(|| self.active_tab_id());
+        if self.tabs.get(&id).is_some_and(|t| t.pinned) {
+            return;
+        }
         let Some(pane) = self.pane_of(id) else {
             return;
         };
@@ -308,7 +368,7 @@ impl Explorer {
         self.changed(cx);
     }
 
-    /// Closes every tab of `id`'s pane but `id`.
+    /// Closes every unpinned tab of `id`'s pane but `id`.
     pub fn close_other_tabs(&mut self, id: TabId, cx: &mut Context<Self>) {
         let Some(pane) = self.pane_of(id) else {
             return;
@@ -318,7 +378,13 @@ impl Explorer {
         let others: Vec<TabId> = self
             .panes
             .get(pane)
-            .map(|p| p.tabs.iter().copied().filter(|&t| t != id).collect())
+            .map(|p| {
+                p.tabs
+                    .iter()
+                    .copied()
+                    .filter(|&t| t != id && !self.tabs.get(&t).is_some_and(|tab| tab.pinned))
+                    .collect()
+            })
             .unwrap_or_default();
         for other in others {
             self.close_tab(Some(other), cx);
@@ -332,23 +398,27 @@ impl Explorer {
         };
         let there = last.pane < self.shown_panes().len();
         let pane = if there { last.pane } else { self.active_pane };
+        let pinned = self.pinned_count(pane);
         let id = self.new_tab_id();
         if let Some(p) = self.panes.get_mut(pane) {
             let at = if there {
                 last.index.min(p.tabs.len())
             } else {
                 p.tabs.iter().position(|&t| t == p.active).map_or(0, |i| i + 1)
-            };
+            }
+            .max(pinned);
             p.tabs.insert(at, id);
         } else {
             return;
         }
-        self.tabs.insert(id, Tab::blank(id, last.location, last.view, None));
+        let mut tab = Tab::blank(id, last.location, last.view, None);
+        tab.custom_name = last.custom_name;
+        self.tabs.insert(id, tab);
         self.activate_tab(id, cx);
     }
 
     /// A tab dragged to `index` among pane `to`'s tabs (counted with it still where it was): along its own
-    /// pane, or into the other one (not a pane's only tab).
+    /// pane, or into the other one (not a pane's only tab). Pinned tabs stay grouped at the start of their pane.
     pub fn place_tab(&mut self, id: TabId, to: usize, index: usize, cx: &mut Context<Self>) {
         let Some(from) = self.pane_of(id) else {
             return;
@@ -357,6 +427,7 @@ impl Explorer {
         if to >= self.shown_panes().len() || (from != to && from_len < 2) {
             return;
         }
+        let is_pinned = self.tabs.get(&id).is_some_and(|t| t.pinned);
         let at = self
             .panes
             .get(from)
@@ -365,9 +436,14 @@ impl Explorer {
         if let Some(source) = self.panes.get_mut(from) {
             source.tabs.remove(at);
         }
+        let target_pinned = self.pinned_count(to);
         let place = if from == to && at < index { index - 1 } else { index };
         if let Some(target) = self.panes.get_mut(to) {
-            let place = place.min(target.tabs.len());
+            let place = if is_pinned {
+                place.min(target_pinned)
+            } else {
+                place.clamp(target_pinned, target.tabs.len())
+            };
             target.tabs.insert(place, id);
         }
         let leaving = from != to && self.panes.get(from).is_some_and(|p| p.active == id);
@@ -413,8 +489,17 @@ impl Explorer {
         } else {
             source.active
         };
+        let is_pinned = self.tabs.get(&id).is_some_and(|t| t.pinned);
+        let target_pinned = self.pinned_count(to);
         let mut tabs = target.tabs.clone();
-        let after = tabs.iter().position(|&t| t == target.active).map_or(0, |i| i + 1);
+        let after = if is_pinned {
+            target_pinned
+        } else {
+            tabs.iter()
+                .position(|&t| t == target.active)
+                .map_or(0, |i| i + 1)
+                .max(target_pinned)
+        };
         tabs.insert(after, id);
         if let Some(slot) = self.panes.get_mut(from) {
             *slot = Pane {

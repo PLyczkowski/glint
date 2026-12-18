@@ -29,8 +29,8 @@ pub use remote::RemoteConnection;
 pub use search::{HistoryItem, MatchOptions, Mode, SearchOptionKey, SearchOptions};
 pub(crate) use session::clean_name;
 pub use session::{
-    LONGEST_PIN_NAME, LONGEST_WORKSPACE_NAME, MOST_WORKSPACES, Session, SessionPane, TabScroll, ViewMode, Workspace,
-    WorkspaceNotSaved, clean_pin_name, clean_workspace_name,
+    LONGEST_PIN_NAME, LONGEST_TAB_NAME, LONGEST_WORKSPACE_NAME, MOST_WORKSPACES, Session, SessionPane, TabScroll,
+    ViewMode, Workspace, WorkspaceNotSaved, clean_pin_name, clean_tab_name, clean_workspace_name,
 };
 pub use settings::{
     Accent, AppSettings, Backdrop, CleanupSettings, Column, ColumnWidths, CompareSettings, FileOpSettings,

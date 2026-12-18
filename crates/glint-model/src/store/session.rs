@@ -15,7 +15,7 @@ pub enum ViewMode {
     Columns,
 }
 
-/// One pane of the session: its tabs' folders, the active one, and each tab's view.
+/// One pane of the session: its tabs' folders, the active one, and each tab's view, pin state and custom name.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionPane {
@@ -26,6 +26,12 @@ pub struct SessionPane {
     /// Each tab's view. The field was added later, so a missing one means lists.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub views: Option<Vec<ViewMode>>,
+    /// Whether each tab is pinned, parallel to `paths`. Missing means none are pinned.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pinned: Option<Vec<bool>>,
+    /// Custom names given to tabs, parallel to `paths`. Missing means every tab uses its folder's name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub names: Option<Vec<Option<String>>>,
 }
 
 /// The tabs open in each pane when the app closed, to reopen them.
@@ -107,13 +113,29 @@ pub fn clean_pin_name(name: &str) -> String {
     clean_name(name, LONGEST_PIN_NAME)
 }
 
+/// The longest custom name a tab is given, in characters.
+pub const LONGEST_TAB_NAME: usize = 60;
+
+/// A tab's custom name as it is kept: the words with single spaces between them, at most
+/// [`LONGEST_TAB_NAME`] characters.
+#[must_use]
+pub fn clean_tab_name(name: &str) -> String {
+    clean_name(name, LONGEST_TAB_NAME)
+}
+
 /// `name`'s words with single spaces between them, at most `longest` characters.
 pub(crate) fn clean_name(name: &str, longest: usize) -> String {
     let words = name.split_whitespace().collect::<Vec<_>>().join(" ");
     words.chars().take(longest).collect::<String>().trim_end().to_string()
 }
 
-lenient_deserialize!(SessionPane { "paths" => paths, "active" => active, "views" => views });
+lenient_deserialize!(SessionPane {
+    "paths" => paths,
+    "active" => active,
+    "views" => views,
+    "pinned" => pinned,
+    "names" => names,
+});
 lenient_deserialize!(Session { "dual" => dual, "activePane" => active_pane, "panes" => panes });
 lenient_deserialize!(TabScroll { "key" => key, "top" => top });
 lenient_deserialize!(Workspace {

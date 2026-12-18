@@ -402,6 +402,10 @@ impl NavState {
 }
 
 /// One tab: a folder (or This PC, or search results) with its own history, selection and search.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent tab flags (ready, loading, rename_busy, pinned)"
+)]
 pub struct Tab {
     /// The tab's identity, never reused in one explorer.
     pub id: TabId,
@@ -433,6 +437,10 @@ pub struct Tab {
     pub rename_busy: bool,
     /// A list with columns, or a grid of thumbnails.
     pub view: ViewMode,
+    /// Whether the tab is pinned: stays at the start of its pane and cannot be closed until unpinned.
+    pub pinned: bool,
+    /// Custom label shown on the tab instead of the folder's own name (`None` uses the folder name).
+    pub custom_name: Option<String>,
     /// The sort in force here: the folder's own, else its kind's, else Settings' (resolved, not stored).
     pub sort: Sort,
     /// Group by in force (the list only; Settings → Files).
@@ -495,6 +503,8 @@ impl Tab {
             renaming: None,
             rename_busy: false,
             view,
+            pinned: false,
+            custom_name: None,
             sort: Sort {
                 key: SortKey::Name,
                 desc: false,

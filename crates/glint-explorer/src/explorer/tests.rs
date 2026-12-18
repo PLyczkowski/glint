@@ -1715,11 +1715,13 @@ fn start_restores_last_times_tabs_and_panes_and_opens_the_shown_ones(cx: &mut Te
                 ],
                 active: 1,
                 views: Some(vec![ViewMode::List, ViewMode::Grid, ViewMode::Columns]),
+                ..Default::default()
             },
             SessionPane {
                 paths: vec![Location::from_path("C:\\c")],
                 active: 7,
                 views: None,
+                ..Default::default()
             },
         ],
     };
@@ -2290,4 +2292,37 @@ fn hide_patterns_hide_matching_entries_until_show_hidden_is_on(cx: &mut TestAppC
     cx.update(|cx| crate::state::update(cx, |s| s.show_hidden = true));
     cx.run_until_parked();
     assert_eq!(h.names(cx), ["desktop.ini", "sprite.png", "sprite.png.import"]);
+}
+
+#[gpui_kit::test]
+fn pinned_tabs_stay_at_start_resist_close_and_persist_with_custom_names(cx: &mut TestAppContext) {
+    let _guard = testing::lock();
+    let h = harness(cx);
+    standard_disk(&h.disk);
+    assert!(h.go(cx, "C:\\a"));
+    h.run(cx, |e, cx| e.new_tab(Some(Location::from_path("C:\\b")), cx));
+    h.run(cx, |e, cx| e.new_tab(Some(Location::from_path("C:\\c")), cx));
+    let tab_b = h.read(cx, |e| e.panes()[0].tabs[1]);
+    let tab_c = h.read(cx, |e| e.panes()[0].tabs[2]);
+    // Pinning tab_c moves it to the start; renaming gives it a custom label.
+    h.run(cx, |e, cx| e.toggle_pin_tab(tab_c, cx));
+    h.run(cx, |e, cx| e.rename_tab(tab_c, "Build Log", cx));
+    assert_eq!(h.tab_paths(cx, 0), ["C:\\c", "C:\\a", "C:\\b"]);
+    // Closing a pinned tab does nothing; Close other tabs spares pinned tabs.
+    h.run(cx, |e, cx| e.close_tab(Some(tab_c), cx));
+    assert_eq!(h.tab_paths(cx, 0), ["C:\\c", "C:\\a", "C:\\b"]);
+    h.run(cx, |e, cx| e.close_other_tabs(tab_b, cx));
+    assert_eq!(h.tab_paths(cx, 0), ["C:\\c", "C:\\b"]);
+    // Persisting and restoring keeps pinned state and custom name.
+    h.run(cx, |e, cx| {
+        e.startup.restored = true;
+        e.save_session(cx);
+    });
+    let saved = h.read(cx, |e| e.memory().session().cloned().expect("session saved"));
+    assert_eq!(saved.panes[0].pinned, Some(vec![true, false]));
+    assert_eq!(saved.panes[0].names, Some(vec![Some("Build Log".into()), None]));
+    // Unpinning allows closing again.
+    h.run(cx, |e, cx| e.toggle_pin_tab(tab_c, cx));
+    h.run(cx, |e, cx| e.close_tab(Some(tab_c), cx));
+    assert_eq!(h.tab_paths(cx, 0), ["C:\\b"]);
 }

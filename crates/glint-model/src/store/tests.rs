@@ -225,6 +225,7 @@ fn optional_fields_round_trip_and_stay_out_when_unset() {
             paths: vec![place("C:\\")],
             active: 0,
             views: None,
+            ..Default::default()
         }],
     });
     let json = persisted_json(&state).unwrap();
@@ -601,6 +602,7 @@ fn layout(paths: &[&str], dual_split: Option<f64>) -> Workspace {
                     paths: vec![place(p)],
                     active: 0,
                     views: Some(vec![ViewMode::Grid]),
+                    ..Default::default()
                 })
                 .collect(),
         },
@@ -799,6 +801,7 @@ fn paths_that_are_not_valid_unicode_are_saved_and_loaded_whole() {
             paths: vec![folder.clone(), other.clone()],
             active: 1,
             views: None,
+            ..Default::default()
         }],
     };
     s.session = Some(session.clone());
