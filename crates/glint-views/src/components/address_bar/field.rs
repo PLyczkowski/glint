@@ -28,21 +28,26 @@ impl AddressBar {
         let search = self.search_box(t, window, cx);
         // One field for where you are and what you look for: the crumbs at its start, the search at its end,
         // a hairline between them. It lights (and shows the glint under it) while either half is typed in.
+        let in_pane = self.pane.is_some();
         let lit = (seen.editing && self.editing) || self.find_focused;
         row_start()
-            .id("address-omni")
+            .id(self.pane_id("address-omni"))
             .test_support()
             // In the title bar: pressing the field never drags the window.
             .occlude()
             .relative()
-            .h(space(8.5))
+            .h(if in_pane { space(7.5) } else { space(8.5) })
             .min_w_0()
             .flex_1()
             // A basis of nothing (not of its contents): the field gives way to the window, however long the path.
             .flex_basis(px(0.))
-            .max_w(rems(60.))
+            .when(!in_pane, |omni| omni.max_w(rems(60.)))
             .items_center()
-            .rounded(theme::size::RADIUS_LG)
+            .rounded(if in_pane {
+                theme::size::RADIUS
+            } else {
+                theme::size::RADIUS_LG
+            })
             .border_1()
             .border_color(t.stroke)
             .when(!lit, |omni| omni.hover(|s| s.border_color(t.input)))
@@ -99,7 +104,7 @@ impl AddressBar {
             self.crumb_bar(t, cx).into_any_element()
         };
         row_start()
-            .id("address-field")
+            .id(self.pane_id("address-field"))
             .test_support()
             .relative()
             .h_full()
@@ -107,7 +112,7 @@ impl AddressBar {
             .flex_1()
             .items_center()
             .overflow_hidden()
-            .children(seen.dual.then(|| self.pane_side(t, cx)))
+            .children((seen.dual && self.pane.is_none()).then(|| self.pane_side(t, cx)))
             .child(inner)
     }
 
@@ -314,7 +319,7 @@ impl AddressBar {
         row_start()
             .id("address-crumb-bar")
             .test_support()
-            .group("address-bar-row")
+            .group(self.bar_group())
             .relative()
             .h_full()
             .min_w_0()
@@ -610,7 +615,7 @@ impl AddressBar {
             .cursor_pointer()
             .text_color(if copied { t.success } else { t.muted_foreground })
             .opacity(if copied { 1. } else { 0. })
-            .group_hover("address-bar-row", |s| s.opacity(1.))
+            .group_hover(self.bar_group(), |s| s.opacity(1.))
             .focus_visible(|s| s.opacity(1.).border_color(t.ring))
             .hover(|s| {
                 let s = s.bg(t.accent);
@@ -649,7 +654,7 @@ impl AddressBar {
                     return;
                 }
                 this.crumb_press = None;
-                let tab = this.explorer.read(cx).active_tab_id();
+                let tab = this.tab_id(this.explorer.read(cx));
                 let ended = start_drag(cx, vec![path], Offer::Any);
                 cx.spawn_in(window, async move |this, cx| {
                     let ended = ended.await;

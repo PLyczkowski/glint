@@ -1138,6 +1138,7 @@ fn a_middle_click_opens_a_crumb_in_a_new_tab_and_stays(cx: &mut TestAppContext) 
     let tabs = |rig: &mut Rig| rig.explorer.read_with(&rig.visual, |e, _| e.panes()[0].tabs.len());
     assert_eq!(tabs(&mut rig), 1);
     let at = rig.element("Users").expect("the crumb").bounds().center();
+    // With focus_new_tab on (default), middle-clicking a crumb opens and switches to the new tab.
     rig.visual.update(|window, cx| {
         window.render_frame(cx);
         window.pointer_down(at, MouseButton::Middle, cx);
@@ -1145,6 +1146,26 @@ fn a_middle_click_opens_a_crumb_in_a_new_tab_and_stays(cx: &mut TestAppContext) 
     });
     rig.settle();
     assert_eq!(tabs(&mut rig), 2);
+    assert_eq!(
+        rig.path(),
+        "C:\\Users",
+        "focus_new_tab switches to the newly opened tab"
+    );
+    // With focus_new_tab off, middle-clicking opens a background tab and keeps the current tab active.
+    rig.visual.update(|_, cx| {
+        crate::state::update(cx, |s| s.startup.focus_new_tab = false);
+        rig.explorer.update(cx, |e, cx| e.select_tab(1, cx));
+    });
+    rig.settle();
+    assert_eq!(rig.path(), "C:\\Users\\me");
+    let at = rig.element("Users").expect("the crumb").bounds().center();
+    rig.visual.update(|window, cx| {
+        window.render_frame(cx);
+        window.pointer_down(at, MouseButton::Middle, cx);
+        window.pointer_up(at, MouseButton::Middle, cx);
+    });
+    rig.settle();
+    assert_eq!(tabs(&mut rig), 3);
     assert_eq!(rig.path(), "C:\\Users\\me", "you stay where you are");
 }
 

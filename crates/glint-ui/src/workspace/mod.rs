@@ -137,6 +137,8 @@ struct PaneViews {
     head: Entity<PaneHead>,
     /// This pane's horizontal tab bar (shown above the pane when Settings → Horizontal tabs is on).
     tabs: Entity<TabStrip>,
+    /// This pane's own navigation, breadcrumb, and search bar (below its tabs, above its column headers).
+    address: Entity<AddressBar>,
     /// What the pane's views tell the window, dropped with them: closing dual view lets them all go.
     subscriptions: Vec<Subscription>,
 }
@@ -148,7 +150,6 @@ type ReadmeFound = Option<(std::sync::Weak<[FileEntry]>, Option<FileEntry>)>;
 pub(crate) struct Workspace {
     focus: FocusHandle,
     tabs: Entity<TabStrip>,
-    address: Entity<AddressBar>,
     sidebar: Entity<Sidebar>,
     status: Entity<StatusBar>,
     /// The copy queue's panel (or its pill), over the bottom end of the window.
@@ -226,7 +227,6 @@ impl Workspace {
         subscriptions.push(cx.on_release(|_, cx| core_bridge::unregister_window(cx, MAIN)));
 
         let tabs = cx.new(|cx| TabStrip::new(window, cx));
-        let address = cx.new(|cx| AddressBar::new(window, cx));
         let sidebar = cx.new(|cx| Sidebar::new(window, cx));
         let status = cx.new(|cx| StatusBar::new(window, cx));
         let queue = cx.new(|cx| CopyQueue::new(window, cx));
@@ -240,8 +240,6 @@ impl Workspace {
             Self::on_command_bar_event(event, window, cx);
         }));
         subscriptions.push(cx.subscribe_in(&status, window, Self::on_status_bar_event));
-
-        subscriptions.push(cx.subscribe_in(&address, window, Self::on_address_event));
         subscriptions.push(cx.subscribe_in(&sidebar, window, |_, _, event, window, cx| {
             Self::on_sidebar_event(event, window, cx);
         }));
@@ -257,7 +255,6 @@ impl Workspace {
         let mut this = Self {
             focus: cx.focus_handle(),
             tabs,
-            address,
             sidebar,
             status,
             queue,
@@ -389,6 +386,7 @@ impl Workspace {
             bars: cx.new(|cx| PaneBars::new(pane, window, cx)),
             head: cx.new(|cx| PaneHead::new(pane, window, cx)),
             tabs: cx.new(|cx| TabStrip::for_pane(pane, window, cx)),
+            address: cx.new(|cx| AddressBar::for_pane(pane, window, cx)),
             subscriptions: Vec::new(),
         };
         // Where the pane draws an item, for what opens out of one (Quick Look).
@@ -403,6 +401,9 @@ impl Workspace {
                 _ => None,
             }),
         );
+        views
+            .subscriptions
+            .push(cx.subscribe_in(&views.address, window, Self::on_address_event));
         views
             .subscriptions
             .push(cx.subscribe_in(&views.list, window, move |this, _, event, window, cx| {
@@ -447,6 +448,16 @@ impl Workspace {
             },
         ));
         views
+    }
+
+    /// The active pane's address bar (falling back to pane 0 when single-pane).
+    pub(super) fn active_address(&self, cx: &App) -> Option<Entity<AddressBar>> {
+        let pane = explorer::explorer(cx).read(cx).active_pane();
+        self.panes
+            .get(pane)
+            .and_then(Option::as_ref)
+            .or_else(|| self.panes[0].as_ref())
+            .map(|views| views.address.clone())
     }
 
     /// Makes pane `pane`'s views if they aren't made yet (the second pane's, the first time it is shown).

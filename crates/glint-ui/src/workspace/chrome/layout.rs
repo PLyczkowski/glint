@@ -72,17 +72,22 @@ impl Workspace {
         let horizontal_tabs = settings.sidebar.horizontal_tabs;
         let headed =
             settings.folder.show_folder_header && (shows_rows || matches!(shown_in(pane, cx), Some(Shown::Columns)));
+        // On its stage: going into a folder, out of one, or anywhere else flies there. Tabs and the per-pane
+        // address bar sit above the stage so they stay steady and their flyout menus are never clipped.
+        let staged = col()
+            .size_full()
+            .when(headed, |view| view.child(div().flex_none().child(views.head.clone())))
+            .child(div().flex_none().child(views.bars.clone()))
+            .child(div().flex_none().child(views.compare.clone()))
+            .child(div().flex_1().min_h_0().child(view));
+        let staged = stage::stage(&self.stages[pane].hand, self.stages[pane].cue.clone(), staged);
         let view = col()
             .size_full()
             .when(horizontal_tabs, |view| {
                 view.child(div().flex_none().child(views.tabs.clone()))
             })
-            .when(headed, |view| view.child(div().flex_none().child(views.head.clone())))
-            .child(div().flex_none().child(views.bars.clone()))
-            .child(div().flex_none().child(views.compare.clone()))
-            .child(div().flex_1().min_h_0().child(view));
-        // On its stage: going into a folder, out of one, or anywhere else flies there.
-        let view = stage::stage(&self.stages[pane].hand, self.stages[pane].cue.clone(), view);
+            .child(div().flex_none().child(views.address.clone()))
+            .child(div().flex_1().min_h_0().child(staged));
         let explorer = explorer::explorer(cx).read(cx);
         let active_rail = explorer.is_dual() && explorer.active_pane() == pane;
         div()

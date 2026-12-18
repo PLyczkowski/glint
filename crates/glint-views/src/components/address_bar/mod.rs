@@ -161,24 +161,40 @@ fn place_name(name: &str) -> String {
 impl Seen {
     /// Whether [`Seen::of`] would give what this is, worked out without making it (no crumbs, no names): the
     /// explorer changes on every key press, and the bar is told each time.
-    fn still(&self, explorer: &Explorer) -> bool {
-        let tab = explorer.active_tab();
-        self.tab == explorer.active_tab_id()
+    fn still(&self, explorer: &Explorer, scope_pane: Option<usize>) -> bool {
+        let tab = match scope_pane {
+            Some(pane) => explorer.pane_tab(pane),
+            None => explorer.active_tab(),
+        };
+        let tab_id = match scope_pane {
+            Some(pane) => explorer.pane_tab_id(pane),
+            None => explorer.active_tab_id(),
+        };
+        let editing = explorer.editing_address && scope_pane.is_none_or(|p| explorer.active_pane() == p);
+        let pane = scope_pane.unwrap_or_else(|| explorer.active_pane());
+        self.tab == tab_id
             && tab.map_or_else(|| self.location.is_this_pc(), |t| t.location == self.location)
             && Place::same(self.back.as_ref(), tab.and_then(|t| t.back.last()))
             && Place::same(self.forward.as_ref(), tab.and_then(|t| t.forward.first()))
             && self.tab_state == TabState::of(tab)
             && self.filter == tab.map_or("", |t| t.filter.as_str())
-            && self.editing == explorer.editing_address
+            && self.editing == editing
             && self.dual == explorer.is_dual()
-            && self.pane == explorer.active_pane()
+            && self.pane == pane
             && Arc::ptr_eq(&self.drives, explorer.drives())
             && Arc::ptr_eq(&self.known, explorer.known_folders())
             && self.rtl == i18n::is_rtl()
     }
 
-    fn of(explorer: &Explorer) -> Seen {
-        let tab = explorer.active_tab();
+    fn of(explorer: &Explorer, scope_pane: Option<usize>) -> Seen {
+        let tab = match scope_pane {
+            Some(pane) => explorer.pane_tab(pane),
+            None => explorer.active_tab(),
+        };
+        let tab_id = match scope_pane {
+            Some(pane) => explorer.pane_tab_id(pane),
+            None => explorer.active_tab_id(),
+        };
         let this_pc = Location::default();
         let location = tab.map_or(&this_pc, |t| &t.location);
         let archive = tab.and_then(|t| t.archive());
@@ -222,14 +238,14 @@ impl Seen {
             })
             .collect();
         Seen {
-            tab: explorer.active_tab_id(),
+            tab: tab_id,
             back: tab.and_then(|t| t.back.last()).map(Place::of),
             forward: tab.and_then(|t| t.forward.first()).map(Place::of),
             tab_state: TabState::of(tab),
             filter: tab.map(|t| t.filter.clone()).unwrap_or_default(),
-            editing: explorer.editing_address,
+            editing: explorer.editing_address && scope_pane.is_none_or(|p| explorer.active_pane() == p),
             dual: explorer.is_dual(),
-            pane: explorer.active_pane(),
+            pane: scope_pane.unwrap_or_else(|| explorer.active_pane()),
             folder_name: explorer.tab_name(location),
             location: location.clone(),
             drives,
@@ -255,6 +271,9 @@ struct Layout {
 pub struct AddressBar {
     focus: FocusHandle,
     explorer: Entity<Explorer>,
+    /// When `Some(pane)`, this bar lives inside that pane and always shows/controls that pane's active tab.
+    /// When `None`, it follows whichever pane is active (used in standalone tests).
+    pane: Option<usize>,
     /// Lists the folders the completion and the menus offer: the explorer's own source in the app.
     source: Rc<dyn Source>,
     seen: Rc<Seen>,
@@ -326,15 +345,30 @@ impl AddressBar {
         Self::with_source(source, window, cx)
     }
 
+    /// A per-pane address bar mounted inside `pane`, showing and controlling that pane's active tab.
+    pub fn for_pane(pane: usize, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let source: Rc<dyn Source> = Rc::new(CoreSource::new(cx.global::<Core>().app.clone()));
+        Self::with_source_for_pane(Some(pane), source, window, cx)
+    }
+
     /// [`AddressBar::new`] with a source of your own for the folders it lists (tests, tools).
     pub fn with_source(source: Rc<dyn Source>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self::with_source_for_pane(None, source, window, cx)
+    }
+
+    fn with_source_for_pane(
+        pane: Option<usize>,
+        source: Rc<dyn Source>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
         keys::ensure_bound(cx);
         let explorer = explorer::explorer(cx);
         let peek = {
             let explorer = explorer.clone();
             cx.new(|cx| PeekHost::new(explorer, cx))
         };
-        let seen = Rc::new(Seen::of(explorer.read(cx)));
+        let seen = Rc::new(Seen::of(explorer.read(cx), pane));
         let edit = cx.new(|cx| InputState::new(window, cx));
         let placeholder = t!("Search {folder}", folder = seen.folder_name);
         let search = cx.new(|cx| InputState::new(window, cx).placeholder(placeholder.clone()));
@@ -351,6 +385,7 @@ impl AddressBar {
         let mut bar = Self {
             focus: cx.focus_handle(),
             explorer,
+            pane,
             source,
             seen,
             edit,
@@ -390,8 +425,53 @@ impl AddressBar {
         bar
     }
 
+    /// Element ID scoped to this pane so pane 0 (and standalone tests) keep plain string IDs while pane 1+ get
+    /// distinct IDs without colliding in GPUI's element tree.
+    pub(super) fn pane_id(&self, base: &'static str) -> ElementId {
+        match self.pane {
+            Some(pane) if pane > 0 => ElementId::from((base, pane)),
+            _ => ElementId::Name(base.into()),
+        }
+    }
+
+    /// Hover-group name scoped to this pane so hovering one pane's crumb bar doesn't light up the other's copy button.
+    pub(super) fn bar_group(&self) -> SharedString {
+        match self.pane {
+            Some(pane) if pane > 0 => SharedString::from(format!("address-bar-row-{pane}")),
+            _ => SharedString::from("address-bar-row"),
+        }
+    }
+
+    /// The tab this bar shows and controls.
+    pub(super) fn tab<'a>(&self, explorer: &'a Explorer) -> Option<&'a explorer::Tab> {
+        match self.pane {
+            Some(pane) => explorer.pane_tab(pane),
+            None => explorer.active_tab(),
+        }
+    }
+
+    /// The tab id this bar shows and controls.
+    pub(super) fn tab_id(&self, explorer: &Explorer) -> TabId {
+        match self.pane {
+            Some(pane) => explorer.pane_tab_id(pane),
+            None => explorer.active_tab_id(),
+        }
+    }
+
+    /// Ensures this bar's pane is the explorer's active pane before executing a navigation or search action.
+    pub(super) fn activate_pane(&self, cx: &mut App) {
+        if let Some(pane) = self.pane {
+            self.explorer.update(cx, |explorer, cx| {
+                if explorer.active_pane() != pane {
+                    explorer.focus_pane(pane, cx);
+                }
+            });
+        }
+    }
+
     /// Ctrl+L, Ctrl+D and F4 (the `FocusAddress` action): types a path, the whole of it selected.
     pub fn focus(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.activate_pane(cx);
         if self.editing {
             self.edit.update(cx, |input, cx| {
                 input.select_all(window, cx);
@@ -411,6 +491,7 @@ impl AddressBar {
 
     /// Ctrl+F (the `SearchHere` action): into the search box, its text selected.
     pub fn focus_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.activate_pane(cx);
         self.reopen_hints(cx);
         self.search.update(cx, |input, cx| {
             input.select_all(window, cx);
@@ -430,8 +511,8 @@ impl AddressBar {
     fn sync(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let mut tab_changed = false;
         let mut changed = false;
-        if !self.seen.still(self.explorer.read(cx)) {
-            let seen = Seen::of(self.explorer.read(cx));
+        if !self.seen.still(self.explorer.read(cx), self.pane) {
+            let seen = Seen::of(self.explorer.read(cx), self.pane);
             tab_changed = seen.tab != self.seen.tab;
             changed = seen != *self.seen;
             if changed {
@@ -457,6 +538,7 @@ impl AddressBar {
 
     /// Refresh (F5): the folder is read again; a search shown is run again by the find part.
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        self.activate_pane(cx);
         let refreshing = self.explorer.update(cx, Explorer::refresh);
         match refreshing {
             Refresh::Folder(task) => task.detach(),
@@ -466,6 +548,7 @@ impl AddressBar {
 
     /// A crumb or menu item: opens the folder here; the keyboard stays in the bar.
     fn open(&mut self, target: Location, window: &mut Window, cx: &mut Context<Self>) {
+        self.activate_pane(cx);
         self.explorer
             .update(cx, |explorer, cx| explorer.navigate(target, NavOptions::default(), cx));
         window.focus(&self.focus, cx);
@@ -473,6 +556,7 @@ impl AddressBar {
 
     /// Middle click: the folder in a new tab, and you stay where you are.
     fn open_in_new_tab(&mut self, target: Location, cx: &mut Context<Self>) {
+        self.activate_pane(cx);
         self.explorer
             .update(cx, |explorer, cx| explorer.open_in_new_tab(target, cx));
     }
@@ -521,9 +605,11 @@ impl Render for AddressBar {
         let sm = viewport >= rem * 40.;
         let md = viewport >= rem * 48.;
 
-        let button = |id: &'static str, glyph: IconName, label: SharedString| {
+        let in_pane = self.pane.is_some();
+        let button = |id: ElementId, glyph: IconName, label: SharedString| {
             Button::new(id)
                 .ghost()
+                .when(in_pane, Button::small)
                 .icon(glyph)
                 .accessibility_label(label.clone())
                 .tooltip(label)
@@ -531,7 +617,7 @@ impl Render for AddressBar {
         // Each says where it goes and reads that folder ahead while the pointer is on it; right-click lists the places
         // it can go to.
         let back = button(
-            "address-back",
+            self.pane_id("address-back"),
             back_icon(),
             self.history_tip(seen.back.as_ref(), true, cx),
         )
@@ -545,7 +631,7 @@ impl Render for AddressBar {
         // A narrow window shows Forward only when there's somewhere to go.
         let forward = (sm || seen.forward.is_some()).then(|| {
             let forward = button(
-                "address-forward",
+                self.pane_id("address-forward"),
                 forward_icon(),
                 self.history_tip(seen.forward.as_ref(), false, cx),
             )
@@ -557,13 +643,18 @@ impl Render for AddressBar {
             );
             self.history_button(forward, false, cx)
         });
-        let up = button("address-up", IconName::ArrowUp, t!("Up (Alt+Up, Ctrl+Backspace)"))
-            .disabled(seen.location.is_this_pc())
-            .on_click(cx.listener(|this, _, _, cx| this.go_up(cx)));
+        let up = button(
+            self.pane_id("address-up"),
+            IconName::ArrowUp,
+            t!("Up (Alt+Up, Ctrl+Backspace)"),
+        )
+        .disabled(seen.location.is_this_pc())
+        .on_click(cx.listener(|this, _, _, cx| this.go_up(cx)));
         // The spinner stands in for the arrow while the folder loads (a loading button would stop answering).
         let refresh = md.then(|| {
-            Button::new("address-refresh")
+            Button::new(self.pane_id("address-refresh"))
                 .ghost()
+                .when(in_pane, Button::small)
                 .when(!seen.tab_state.loading, |b| b.icon(IconName::RotateCw))
                 .when(seen.tab_state.loading, |b| b.child(Spinner::new().xsmall()))
                 .accessibility_label(t!("Refresh (F5)"))
@@ -573,30 +664,40 @@ impl Render for AddressBar {
 
         let omni = self.omni(&t, window, cx);
 
-        row_start()
-            .id("address-bar")
+        let bar = row_start()
+            .id(self.pane_id("address-bar"))
             .role(Role::Group)
             .aria_label(t!("Address bar"))
             .test_support()
             .key_context("AddressBar")
             .track_focus(&self.focus)
-            .min_w_0()
-            .flex_1()
-            // In the title bar, whose row is as wide as its contents ask: the bar asks for nothing of its own,
-            // so a long path never pushes the window's buttons out of the window.
-            .flex_basis(px(0.))
-            .justify_center()
-            .gap(space(1.5))
-            .child(
-                row_start()
-                    .occlude()
-                    .flex_none()
-                    .child(eased("address-back-fade", seen.back.is_some(), back, cx))
-                    .children(forward.map(|forward| eased("address-forward-fade", seen.forward.is_some(), forward, cx)))
-                    .child(eased("address-up-fade", !seen.location.is_this_pc(), up, cx))
-                    .children(refresh),
-            )
-            .child(omni)
+            .min_w_0();
+        let bar = if in_pane {
+            bar.w_full()
+                .flex_none()
+                .px(space(2.))
+                .py(space(1.))
+                .gap(space(1.))
+                .border_b_1()
+                .border_color(t.stroke)
+        } else {
+            bar.flex_1()
+                // In the title bar, whose row is as wide as its contents ask: the bar asks for nothing of its own,
+                // so a long path never pushes the window's buttons out of the window.
+                .flex_basis(px(0.))
+                .justify_center()
+                .gap(space(1.5))
+        };
+        bar.child(
+            row_start()
+                .occlude()
+                .flex_none()
+                .child(eased("address-back-fade", seen.back.is_some(), back, cx))
+                .children(forward.map(|forward| eased("address-forward-fade", seen.forward.is_some(), forward, cx)))
+                .child(eased("address-up-fade", !seen.location.is_this_pc(), up, cx))
+                .children(refresh),
+        )
+        .child(omni)
     }
 }
 

@@ -69,15 +69,23 @@ impl Workspace {
                 cx.listener(|_, _: &actions::Forward, _, cx| Self::explorer(cx, |e, cx| e.go_forward(cx).detach())),
             )
             .on_action(cx.listener(|_, _: &actions::Up, _, cx| Self::explorer(cx, |e, cx| e.go_up(cx).detach())))
-            .on_action(cx.listener(|this, _: &actions::Refresh, _, cx| this.address.update(cx, AddressBar::refresh)))
+            .on_action(cx.listener(|this, _: &actions::Refresh, _, cx| {
+                if let Some(address) = this.active_address(cx) {
+                    address.update(cx, AddressBar::refresh);
+                }
+            }))
             .on_action(cx.listener(|this, _: &actions::FocusAddress, window, cx| {
-                this.address.update(cx, |bar, cx| bar.focus(window, cx));
+                if let Some(address) = this.active_address(cx) {
+                    address.update(cx, |bar, cx| bar.focus(window, cx));
+                }
             }))
             .on_action(cx.listener(|_, _: &actions::GoToCopied, _, cx| {
                 Self::explorer(cx, |_, cx| Explorer::go_to_copied(cx).detach());
             }))
             .on_action(cx.listener(|this, _: &actions::SearchHere, window, cx| {
-                this.address.update(cx, |bar, cx| bar.focus_search(window, cx));
+                if let Some(address) = this.active_address(cx) {
+                    address.update(cx, |bar, cx| bar.focus_search(window, cx));
+                }
             }))
     }
 

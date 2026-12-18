@@ -265,9 +265,9 @@ fn a_long_path_gives_way_to_the_window_and_never_pushes_its_buttons_out(cx: &mut
             bounds_of(&mut visual, "address-bar"),
             bounds_of(&mut visual, "glint-mark"),
         );
-        // The bar and the mark are inside the window, with room left for the window's own three buttons.
+        // The per-pane address bar sits inside the pane within the window, and the top-left menu mark stays inside.
         assert!(
-            bar.origin.x >= px(0.) && bar.right() <= width - px(100.),
+            bar.origin.x >= px(0.) && bar.right() <= width,
             "rtl {rtl}: {bar:?} in {width:?}"
         );
         assert!(
@@ -277,6 +277,27 @@ fn a_long_path_gives_way_to_the_window_and_never_pushes_its_buttons_out(cx: &mut
         // And the field still has room to show where you are.
         let field = bounds_of(&mut visual, "address-omni");
         assert!(field.size.width > px(300.), "rtl {rtl}: {field:?}");
+        // In dual-pane mode with horizontal tabs, each pane has its own address bar below its tabs.
+        visual.update(|_, cx| {
+            state::update(cx, |s| s.sidebar.horizontal_tabs = true);
+            explorer::explorer(cx).update(cx, Explorer::toggle_dual);
+        });
+        for _ in 0..4 {
+            visual.update(TestWindowExt::render_frame);
+            visual.run_until_parked();
+        }
+        let bar0 = bounds_of(&mut visual, "address-bar");
+        let bar1 = visual.update(|window, _| window.find(("address-bar", 1usize)).bounds());
+        let tabs0 = bounds_of(&mut visual, "tablist-0");
+        let tabs1 = bounds_of(&mut visual, "tablist-1");
+        assert!(
+            bar0.top() >= tabs0.bottom() - px(1.),
+            "bar0 {bar0:?} under tabs0 {tabs0:?}"
+        );
+        assert!(
+            bar1.top() >= tabs1.bottom() - px(1.),
+            "bar1 {bar1:?} under tabs1 {tabs1:?}"
+        );
         testing::set_rtl(false);
     }
 }
@@ -342,13 +363,14 @@ fn the_sheet_is_headed_by_the_folder_and_not_by_this_pc(cx: &mut TestAppContext)
     visual.update(|_, cx| state::update(cx, |s| s.folder.show_folder_header = true));
     visual.run_until_parked();
     let head = bounds_of(&mut visual, "pane-head-title");
+    let bar = bounds_of(&mut visual, "address-bar");
     let (sheet, dock) = (bounds_of(&mut visual, "content"), bounds_of(&mut visual, "dock"));
-    // The name is at the top of the sheet, over the files, clear of the dock.
+    // The name is at the top of the sheet, under the per-pane address bar, over the files, clear of the dock.
     assert!(
-        head.top() >= sheet.top() && head.bottom() < dock.top(),
-        "{head:?} in {sheet:?}"
+        head.top() >= bar.bottom() - px(1.) && head.bottom() < dock.top(),
+        "{head:?} under {bar:?} in {sheet:?}"
     );
-    assert!(head.top() - sheet.top() < px(40.), "{head:?} in {sheet:?}");
+    assert!(head.top() - bar.bottom() < px(40.), "{head:?} under {bar:?}");
     visual.update(|_, cx| {
         explorer::explorer(cx).update(cx, |e, cx| {
             e.navigate(Location::Place(Place::ThisPc), explorer::NavOptions::default(), cx);
@@ -1273,7 +1295,12 @@ fn the_keys_do_what_they_are_bound_to(cx: &mut TestAppContext) {
     assert_eq!(view, Some(ViewMode::Columns));
     // F4 opens the address for typing.
     let editing = |visual: &mut VisualTestContext, workspace: &Entity<Workspace>| {
-        visual.update(|_, cx| workspace.read(cx).address.read(cx).is_editing())
+        visual.update(|_, cx| {
+            workspace
+                .read(cx)
+                .active_address(cx)
+                .is_some_and(|a| a.read(cx).is_editing())
+        })
     };
     assert!(!editing(&mut visual, &workspace));
     visual.update(|window, cx| window.press("f4", cx));

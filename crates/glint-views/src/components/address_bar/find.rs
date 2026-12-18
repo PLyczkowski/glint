@@ -151,6 +151,7 @@ impl AddressBar {
                 }
             }
             InputEvent::Focus => {
+                self.activate_pane(cx);
                 self.find_focused = true;
                 self.plain = self.read_plain(&self.search.read(cx).value(), cx);
                 cx.notify();
@@ -169,6 +170,7 @@ impl AddressBar {
 
     /// The text in the box changed: it filters the folder now, and may search below it.
     pub(super) fn filter_changed(&mut self, value: &str, cx: &mut Context<Self>) {
+        self.activate_pane(cx);
         let value = as_meant(value, cx);
         self.find_timer = None;
         self.plain = self.read_plain(&value, cx);
@@ -212,13 +214,15 @@ impl AddressBar {
 
     /// Enter: searches the folder's subfolders too.
     fn run_search(&mut self, cx: &mut Context<Self>) {
+        self.activate_pane(cx);
         self.find_timer = None;
         let filter = self.search.read(cx).value().to_string();
         let query = as_meant(&filter, cx);
         // Kept among the recent searches the empty box offers (when Settings keep them).
         if !filter.trim().is_empty() {
             // As it was typed: that is how its writer knows it.
-            let (query, folder) = (filter, self.explorer.read(cx).current_location().clone());
+            let folder = self.seen.location.clone();
+            let query = filter;
             let now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
@@ -235,6 +239,7 @@ impl AddressBar {
 
     /// Flips one of those switches; results on screen were found the other way, so they are searched for again.
     fn toggle_option(&mut self, key: SearchOptionKey, cx: &mut Context<Self>) {
+        self.activate_pane(cx);
         let o = Self::options(cx);
         let on = match key {
             SearchOptionKey::CaseSensitive => o.matching.case_sensitive,
@@ -245,9 +250,7 @@ impl AddressBar {
         };
         crate::persistence::update_app(cx, |app| app.set_option(key, !on));
         let scope = self
-            .explorer
-            .read(cx)
-            .active_tab()
+            .tab(self.explorer.read(cx))
             .and_then(|tab| tab.find.as_ref())
             .map(|find| find.scope.clone());
         if self.seen.tab_state.has_find
@@ -432,7 +435,12 @@ impl AddressBar {
         let viewport = window.viewport_size();
         let has_text = !seen.filter.is_empty() || seen.tab_state.has_find;
         let open = self.find_focused || has_text;
-        let width = field_width(viewport.width, rem, open);
+        let available = if self.pane.is_some() && seen.dual {
+            viewport.width * 0.5
+        } else {
+            viewport.width
+        };
+        let width = field_width(available, rem, open);
         if let Some((was_open, prev_w)) = self.find_was_open
             && was_open != open
         {
@@ -454,7 +462,7 @@ impl AddressBar {
 
         let reduce_motion = cx.reduce_motion();
         let search_div = div()
-            .id("address-search")
+            .id(self.pane_id("address-search"))
             .test_support()
             .key_context(keys::FIND)
             .relative()

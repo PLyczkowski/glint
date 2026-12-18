@@ -40,7 +40,9 @@ impl Workspace {
         cx.spawn_in(window, async move |this, cx| {
             if opening.await {
                 this.update_in(cx, |this, window, cx| {
-                    this.address.update(cx, |bar, cx| bar.focus_search(window, cx));
+                    if let Some(address) = this.active_address(cx) {
+                        address.update(cx, |bar, cx| bar.focus_search(window, cx));
+                    }
                 })
                 .ok();
             }

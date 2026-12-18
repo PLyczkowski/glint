@@ -101,12 +101,14 @@ impl AddressBar {
 
     /// Opens what was typed; the box closes when a folder opened.
     pub(super) fn go(&mut self, typed: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.activate_pane(cx);
         let opening = self.explorer.update(cx, |explorer, cx| explorer.go_to(typed, cx));
         Self::close_once_open(opening, window, cx);
     }
 
     /// Opens the copied path; the box closes when a folder opened.
     pub(super) fn go_to_copied(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.activate_pane(cx);
         let opening = self.explorer.update(cx, |_, cx| Explorer::go_to_copied(cx));
         Self::close_once_open(opening, window, cx);
     }
@@ -114,6 +116,7 @@ impl AddressBar {
     /// Opens a suggestion: its folder, archive or place, or the folder of its file with the file selected; the box
     /// closes when it opened.
     pub(super) fn choose(&mut self, item: &Suggestion, window: &mut Window, cx: &mut Context<Self>) {
+        self.activate_pane(cx);
         if item.look == Look::Copied {
             self.go(&item.location.text(), window, cx);
             return;

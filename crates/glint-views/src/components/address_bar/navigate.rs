@@ -7,10 +7,12 @@ use super::{
 
 impl AddressBar {
     pub(super) fn go_back(&mut self, cx: &mut Context<Self>) {
+        self.activate_pane(cx);
         self.explorer.update(cx, |explorer, cx| explorer.go_back(cx).detach());
     }
 
     pub(super) fn go_forward(&mut self, cx: &mut Context<Self>) {
+        self.activate_pane(cx);
         self.explorer
             .update(cx, |explorer, cx| explorer.go_forward(cx).detach());
     }
@@ -41,6 +43,7 @@ impl AddressBar {
 
     /// Right-click on Back (or Forward): the places it can go to, nearest first; choosing one goes straight there.
     pub(super) fn open_history(&mut self, back: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.activate_pane(cx);
         let items = self.history_items(back, cx);
         if items.is_empty() {
             return;
@@ -57,6 +60,7 @@ impl AddressBar {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let explorer = self.explorer.clone();
+        let pane = self.pane;
         div()
             .id(if back {
                 "address-back-place"
@@ -67,7 +71,7 @@ impl AddressBar {
             .flex_none()
             .on_hover(move |hovered, _, cx| {
                 if *hovered {
-                    Self::read_ahead_history(&explorer, back, cx);
+                    Self::read_ahead_history(&explorer, pane, back, cx);
                 }
             })
             .child(button)
@@ -75,9 +79,12 @@ impl AddressBar {
     }
 
     /// The pointer is on Back (or Forward): the folder it goes to is read ahead, so the click shows it at once.
-    fn read_ahead_history(explorer: &Entity<Explorer>, back: bool, cx: &mut App) {
+    fn read_ahead_history(explorer: &Entity<Explorer>, pane: Option<usize>, back: bool, cx: &mut App) {
         explorer.update(cx, |explorer, cx| {
-            let Some(tab) = explorer.active_tab() else {
+            let Some(tab) = (match pane {
+                Some(pane) => explorer.pane_tab(pane),
+                None => explorer.active_tab(),
+            }) else {
                 return;
             };
             let next = if back { tab.back.last() } else { tab.forward.first() };
@@ -91,6 +98,7 @@ impl AddressBar {
     }
 
     pub(super) fn go_up(&mut self, cx: &mut Context<Self>) {
+        self.activate_pane(cx);
         self.explorer.update(cx, |explorer, cx| explorer.go_up(cx).detach());
     }
 }

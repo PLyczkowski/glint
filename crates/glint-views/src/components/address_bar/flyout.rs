@@ -140,7 +140,7 @@ impl AddressBar {
     /// search by its words and the folder it searched.
     pub(super) fn history_items(&self, back: bool, cx: &App) -> Vec<Suggestion> {
         let explorer = self.explorer.read(cx);
-        let Some(tab) = explorer.active_tab() else {
+        let Some(tab) = self.tab(explorer) else {
             return Vec::new();
         };
         let places: Vec<&Visit> = if back {
@@ -229,9 +229,7 @@ impl AddressBar {
             Items::Of(folder) => {
                 // The folder open now is already listed: no trip to the disk.
                 let listed = if folder.same(&self.seen.location) {
-                    self.explorer
-                        .read(cx)
-                        .active_tab()
+                    self.tab(self.explorer.read(cx))
                         .and_then(|tab| tab.listing.as_ref().map(|l| l.entries.clone()))
                 } else {
                     None
