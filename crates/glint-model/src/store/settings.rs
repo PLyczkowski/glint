@@ -142,6 +142,9 @@ pub struct ColumnWidths {
 pub struct Settings {
     /// The interface theme, `System` by default.
     pub theme: Theme,
+    /// Optional named color scheme (built-in like `"filepilot"`, or a custom `<id>.json` in the themes folder).
+    /// `None` uses Glint's default Light/Dark/System palette. Not written while `None`.
+    pub color_scheme: Option<String>,
     /// The window backdrop, Mica by default.
     pub backdrop: Backdrop,
     /// Where the accent color comes from, Glint's pink by default.
@@ -419,6 +422,7 @@ impl Default for Settings {
         let strings = |items: &[&str]| items.iter().map(|s| (*s).to_string()).collect::<Vec<String>>();
         Settings {
             theme: Theme::System,
+            color_scheme: None,
             backdrop: Backdrop::Mica,
             accent: Accent::Glint,
             font_size: FontSize::Medium,
@@ -511,7 +515,8 @@ impl Serialize for Settings {
             52 + usize::from(self.cleanup != CleanupSettings::default())
                 + usize::from(!self.custom_commands.is_empty())
                 + usize::from(!self.hide_patterns.is_empty())
-                + usize::from(self.sidebar.horizontal_tabs),
+                + usize::from(self.sidebar.horizontal_tabs)
+                + usize::from(self.color_scheme.is_some()),
         )?;
         out.serialize_field("theme", &self.theme)?;
         out.serialize_field("backdrop", &self.backdrop)?;
@@ -576,6 +581,9 @@ impl Serialize for Settings {
         }
         if self.sidebar.horizontal_tabs {
             out.serialize_field("horizontalTabs", &self.sidebar.horizontal_tabs)?;
+        }
+        if let Some(scheme) = &self.color_scheme {
+            out.serialize_field("colorScheme", scheme)?;
         }
         out.end()
     }
@@ -658,4 +666,5 @@ lenient_deserialize!(Settings {
     "customCommands" => custom_commands with read_commands,
     "hidePatterns" => hide_patterns,
     "horizontalTabs" => sidebar.horizontal_tabs,
+    "colorScheme" => color_scheme,
 });

@@ -50,6 +50,7 @@ mod proptests;
 pub mod rank;
 pub mod store;
 pub mod text;
+pub mod theme;
 pub mod time_machine;
 pub mod usage;
 

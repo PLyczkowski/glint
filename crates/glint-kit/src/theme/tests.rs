@@ -192,8 +192,8 @@ fn the_stored_looks_decide_what_applying_shows(cx: &mut gpui_kit::TestAppContext
             backdrop: Backdrop::Solid,
             ..Looks::from(&Settings::default())
         };
-        assert!(set_looks(cx, dark), "the first looks");
-        assert!(!set_looks(cx, dark), "the same looks again");
+        assert!(set_looks(cx, dark.clone()), "the first looks");
+        assert!(!set_looks(cx, dark.clone()), "the same looks again");
         apply(cx);
         assert!(tokens(cx).dark);
         // Windows switching between light and dark is followed by the System theme only.
@@ -209,5 +209,24 @@ fn the_stored_looks_decide_what_applying_shows(cx: &mut gpui_kit::TestAppContext
         ));
         on_appearance_changed(cx);
         assert_eq!(times_applied(cx), applied + 1);
+    });
+}
+
+#[gpui_kit::test]
+fn filepilot_color_scheme_applies_slate_palette_and_disables_aurora(cx: &mut gpui_kit::TestAppContext) {
+    let _guard = crate::testing::lock();
+    cx.update(|cx| {
+        gpui_kit::init(cx);
+        let fp = Looks {
+            color_scheme: Some("filepilot".to_string()),
+            backdrop: Backdrop::Solid,
+            ..Looks::from(&Settings::default())
+        };
+        set_looks(cx, fp);
+        apply(cx);
+        let t = tokens(cx);
+        assert!(t.dark);
+        assert!(!t.aurora, "FilePilot uses flat slate chrome without aurora wash");
+        assert!(t.folder.is_some(), "FilePilot sets warm golden folder icons");
     });
 }

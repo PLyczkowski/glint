@@ -115,6 +115,8 @@ fn expected() -> AppState {
         },
         settings: Settings {
             theme: Theme::Dark,
+            // Newer than the file.
+            color_scheme: None,
             backdrop: Backdrop::Solid,
             accent: Accent::Windows,
             font_size: FontSize::Large,

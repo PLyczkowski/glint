@@ -37,11 +37,16 @@ fn hex(value: u32) -> Hsla {
 
 /// An sRGB color (0–255 channels) as a GPUI color.
 fn from_rgb([r, g, b]: [u8; 3]) -> Hsla {
+    from_rgba([r, g, b, 255])
+}
+
+/// An sRGBA color (0–255 channels) as a GPUI color.
+fn from_rgba([r, g, b, a]: [u8; 4]) -> Hsla {
     gpui_kit::Rgba {
         r: f32::from(r) / 255.,
         g: f32::from(g) / 255.,
         b: f32::from(b) / 255.,
-        a: 1.,
+        a: f32::from(a) / 255.,
     }
     .into()
 }
@@ -51,6 +56,10 @@ fn from_rgb([r, g, b]: [u8; 3]) -> Hsla {
 pub struct Tokens {
     /// Whether these are the dark set.
     pub dark: bool,
+    /// Whether the window draws Glint's top aurora color wash behind the chrome (`false` for flat themes).
+    pub aurora: bool,
+    /// Optional theme override for folder icons (`None` keeps Glint's default amber folder tone).
+    pub folder: Option<Hsla>,
     /// The opaque fill of the content, for what must hide what is under it.
     pub background: Hsla,
     /// Text and icons on `background`, `chrome` and `sheet`.
@@ -140,6 +149,8 @@ impl Tokens {
         let primary = hsl(333., 71., 51.);
         Self {
             dark: false,
+            aurora: true,
+            folder: None,
             background: hsl(0., 0., 100.),
             foreground: hsl(240., 10., 10.),
             chrome: hsl(240., 6., 95.6),
@@ -186,6 +197,8 @@ impl Tokens {
         let primary = hsl(330., 81., 60.);
         Self {
             dark: true,
+            aurora: true,
+            folder: None,
             // Dark text on the accent, as Windows 11 has in the dark.
             primary,
             primary_foreground: hsl(240., 10., 6.),
@@ -225,6 +238,68 @@ impl Tokens {
             tk_tag: hex(0x007e_e787),
             tk_attr: hex(0x00ff_a657),
         }
+    }
+
+    /// Applies a named [`ThemeDefinition`](glint_model::theme::ThemeDefinition) on top of a base palette.
+    #[must_use]
+    pub fn with_definition(mut self, def: &glint_model::theme::ThemeDefinition) -> Self {
+        let pick = |opt: &Option<String>| {
+            opt.as_deref()
+                .and_then(glint_model::theme::parse_hex_rgba)
+                .map(from_rgba)
+        };
+        let apply = |slot: &mut Hsla, opt: &Option<String>| {
+            if let Some(v) = pick(opt) {
+                *slot = v;
+            }
+        };
+        self.dark = def.dark;
+        self.aurora = def.aurora;
+        let c = &def.colors;
+        for (slot, opt) in [
+            (&mut self.background, &c.background),
+            (&mut self.foreground, &c.foreground),
+            (&mut self.chrome, &c.chrome),
+            (&mut self.sheet, &c.sheet),
+            (&mut self.glass, &c.glass),
+            (&mut self.current, &c.current),
+            (&mut self.card, &c.card),
+            (&mut self.popover, &c.popover),
+            (&mut self.popover_foreground, &c.popover_foreground),
+            (&mut self.primary, &c.primary),
+            (&mut self.primary_foreground, &c.primary_foreground),
+            (&mut self.muted, &c.muted),
+            (&mut self.muted_foreground, &c.muted_foreground),
+            (&mut self.accent, &c.accent),
+            (&mut self.pressed, &c.pressed),
+            (&mut self.selected, &c.selected),
+            (&mut self.selected_hover, &c.selected_hover),
+            (&mut self.selected_inactive, &c.selected_inactive),
+            (&mut self.stroke, &c.stroke),
+            (&mut self.glint_from, &c.glint_from),
+            (&mut self.glint_to, &c.glint_to),
+            (&mut self.destructive, &c.destructive),
+            (&mut self.destructive_foreground, &c.destructive_foreground),
+            (&mut self.border, &c.border),
+            (&mut self.input, &c.input),
+            (&mut self.ring, &c.ring),
+            (&mut self.field, &c.field),
+            (&mut self.field_focus, &c.field_focus),
+            (&mut self.success, &c.success),
+            (&mut self.warning, &c.warning),
+            (&mut self.tk_keyword, &c.tk_keyword),
+            (&mut self.tk_string, &c.tk_string),
+            (&mut self.tk_number, &c.tk_number),
+            (&mut self.tk_function, &c.tk_function),
+            (&mut self.tk_tag, &c.tk_tag),
+            (&mut self.tk_attr, &c.tk_attr),
+        ] {
+            apply(slot, opt);
+        }
+        if let Some(v) = pick(&c.folder) {
+            self.folder = Some(v);
+        }
+        self
     }
 
     /// The set for a mode, with Windows' accent color in place of Glint's pink when one is given.
@@ -365,11 +440,52 @@ fn watch_windows_accent(changed: async_channel::Sender<WindowsAccent>, watching:
     }
 }
 
+/// Where user JSON theme files live (`%APPDATA%\com.shado.shadui-ripgrep\themes`).
+#[must_use]
+pub fn themes_dir() -> Option<std::path::PathBuf> {
+    glint_core::host::PathResolver
+        .app_data_dir()
+        .ok()
+        .map(|dir| dir.join("themes"))
+}
+
+/// Every available color scheme `(id, display_name)`: built-in themes plus any valid JSON files cached from
+/// [`themes_dir`]. Reads from memory so views never do file I/O during render.
+#[must_use]
+pub fn available_schemes(cx: &App) -> Vec<(String, String)> {
+    cx.try_global::<GlintTheme>().map_or_else(
+        || {
+            glint_model::theme::built_in_themes()
+                .into_iter()
+                .map(|def| (def.id, def.name))
+                .collect()
+        },
+        |theme| {
+            theme
+                .schemes
+                .iter()
+                .map(|def| (def.id.clone(), def.name.clone()))
+                .collect()
+        },
+    )
+}
+
+/// Reloads custom JSON themes from [`themes_dir`] and re-applies the active theme.
+pub fn reload_schemes(cx: &mut App) {
+    let schemes = glint_model::theme::all_themes(themes_dir().as_deref());
+    if cx.has_global::<GlintTheme>() {
+        cx.global_mut::<GlintTheme>().schemes = schemes;
+    }
+    apply(cx);
+}
+
 /// The settings the theme reads.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Looks {
     /// Which palette to use: light, dark, or Windows' app mode.
     pub theme: ThemeSetting,
+    /// Optional named color scheme (`None` for Glint's default Light/Dark/System palette).
+    pub color_scheme: Option<String>,
     /// Where the accent comes from: Glint's pink or Windows' accent color.
     pub accent: Accent,
     /// What is behind the content: Mica or an opaque fill.
@@ -382,6 +498,7 @@ impl From<&Settings> for Looks {
     fn from(settings: &Settings) -> Self {
         Self {
             theme: settings.theme,
+            color_scheme: settings.color_scheme.clone(),
             accent: settings.accent,
             backdrop: settings.backdrop,
             font_size: settings.font_size,
@@ -393,6 +510,7 @@ impl From<&Settings> for Looks {
 pub struct GlintTheme {
     looks: Looks,
     tokens: Tokens,
+    schemes: Vec<glint_model::theme::ThemeDefinition>,
     backdrop: Option<WindowBackgroundAppearance>,
     windows_accent: Option<WindowsAccent>,
     /// Pixels in a rem: the text-size setting (14, 16 or 18).
@@ -402,12 +520,14 @@ pub struct GlintTheme {
 impl GlintTheme {
     /// The theme until [`apply`] first runs: `looks`, with light tokens and no material.
     fn unapplied(looks: Looks) -> Self {
+        let rem = pixels_of(looks.font_size);
         Self {
             looks,
             tokens: Tokens::new(false, None),
+            schemes: glint_model::theme::built_in_themes(),
             backdrop: None,
             windows_accent: None,
-            rem: pixels_of(looks.font_size),
+            rem,
         }
     }
 }
@@ -634,6 +754,9 @@ pub fn init(cx: &mut App) {
     if cx.has_global::<Families>() {
         cx.remove_global::<Families>();
     }
+    if cx.has_global::<GlintTheme>() {
+        cx.global_mut::<GlintTheme>().schemes = glint_model::theme::all_themes(themes_dir().as_deref());
+    }
     apply(cx);
     // Windows' accent: read now and again whenever Windows says it changed, from one UISettings activation, whose
     // registration the app keeps.
@@ -700,23 +823,47 @@ pub fn sync_scrollbars_with_windows(cx: &mut App) {
 pub fn apply(cx: &mut App) {
     #[cfg(any(test, feature = "test-support"))]
     cx.set_global(Applied(times_applied(cx) + 1));
-    let (looks, windows_accent) = {
+    let (looks, windows_accent, schemes) = {
         let theme = cx.global::<GlintTheme>();
-        (theme.looks, theme.windows_accent.clone())
+        (theme.looks.clone(), theme.windows_accent.clone(), theme.schemes.clone())
     };
-    let dark = match looks.theme {
-        ThemeSetting::Dark => true,
-        ThemeSetting::Light => false,
-        ThemeSetting::System => matches!(
-            cx.window_appearance(),
-            WindowAppearance::Dark | WindowAppearance::VibrantDark
-        ),
+    let scheme = looks
+        .color_scheme
+        .as_deref()
+        .map(|id| id.trim().to_lowercase())
+        .and_then(|wanted| schemes.iter().find(|t| t.id == wanted).cloned());
+    let dark = match &scheme {
+        Some(def) => def.dark,
+        None => match looks.theme {
+            ThemeSetting::Dark => true,
+            ThemeSetting::Light => false,
+            ThemeSetting::System => matches!(
+                cx.window_appearance(),
+                WindowAppearance::Dark | WindowAppearance::VibrantDark
+            ),
+        },
     };
     let accent = (looks.accent == Accent::Windows)
         .then_some(windows_accent.as_ref())
         .flatten();
-    let tokens = Tokens::new(dark, accent);
-    let backdrop = if looks.backdrop == Backdrop::Mica {
+    let tokens = match &scheme {
+        Some(def) => {
+            let base = if def.dark { Tokens::dark() } else { Tokens::light() }.with_definition(def);
+            if let Some(accent) = accent {
+                let fill = if def.dark { accent.light[1] } else { accent.dark[0] };
+                let mut tinted = base;
+                tinted.primary = from_rgb(fill);
+                tinted.ring = tinted.primary;
+                tinted.primary_foreground = text_on(fill);
+                tinted
+            } else {
+                base
+            }
+        }
+        None => Tokens::new(dark, accent),
+    };
+    // Flat color schemes (aurora = false, e.g. FilePilot) render opaque so Mica doesn't wash out their exact slate tones.
+    let backdrop = if looks.backdrop == Backdrop::Mica && tokens.aurora {
         supported_material()
     } else {
         None
@@ -731,6 +878,7 @@ pub fn apply(cx: &mut App) {
     cx.set_global(GlintTheme {
         looks,
         tokens: tokens.clone(),
+        schemes,
         backdrop,
         windows_accent,
         rem: font_size,
@@ -1044,9 +1192,11 @@ pub fn place_tone(place: Place, cx: &App) -> Hsla {
     rgb(hex).into()
 }
 
-/// The folder's color (amber), as rows, tiles and the tree draw it.
+/// The folder's color (amber by default, or the active color scheme's folder tone), as rows, tiles and the tree draw it.
 pub fn folder_tone(cx: &App) -> Hsla {
-    kind_tone(glint_model::file_types::folder_kind(), cx).color
+    tokens(cx)
+        .folder
+        .unwrap_or_else(|| kind_tone(glint_model::file_types::folder_kind(), cx).color)
 }
 
 /// The family that everything but code is written in, as the kit's theme holds it.
