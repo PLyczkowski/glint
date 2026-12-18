@@ -362,7 +362,11 @@ async fn open_tab_walk(
             if walk != Walk::Failed {
                 return;
             }
-            if !this.update(cx, |this, _| this.tabs.contains_key(&id)).unwrap_or(false) {
+            // Pinned tabs stay locked to their folder even if temporarily unavailable at startup.
+            let keep_walking = this
+                .update(cx, |this, _| this.tabs.get(&id).is_some_and(|t| !t.pinned))
+                .unwrap_or(false);
+            if !keep_walking {
                 return;
             }
             at = at.parent();

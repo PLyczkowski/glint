@@ -259,11 +259,25 @@ impl Explorer {
     #[must_use = "dropping the task cancels the navigation; `.detach()` it to let it run"]
     pub(super) fn navigate_landing(
         &mut self,
-        target: Location,
-        options: NavOptions,
+        mut target: Location,
+        mut options: NavOptions,
         cx: &mut Context<Self>,
     ) -> Task<Landed> {
-        let id = options.tab.unwrap_or_else(|| self.active_tab_id());
+        let mut id = options.tab.unwrap_or_else(|| self.active_tab_id());
+        let Some(tab) = self.tabs.get(&id) else {
+            return Task::ready(Landed::Superseded);
+        };
+        // Pinned tabs are locked to their folder (Directory Opus style): navigating to any other location opens
+        // a new unpinned tab instead of overwriting the pinned tab.
+        if tab.pinned {
+            if super::history::same_location(&target, &tab.location) {
+                target = tab.location.clone();
+            } else {
+                id = self.open_redirected_tab(id, target.clone(), cx);
+                options.tab = Some(id);
+                options.restore = None;
+            }
+        }
         let Some(tab) = self.tabs.get_mut(&id) else {
             return Task::ready(Landed::Superseded);
         };
@@ -685,6 +699,7 @@ impl Explorer {
             self.clear_find(cx);
             return Task::ready(true);
         }
+        let pinned = tab.pinned;
         let from = match &tab.nav.step {
             Some(Step::Up { from }) => from.parent(),
             _ => tab.location.clone(),
@@ -692,8 +707,13 @@ impl Explorer {
         if from.is_this_pc() {
             return Task::ready(false);
         }
-        let opened = self.navigate_task(from.parent(), NavOptions::in_tab(id), cx);
-        self.update_tab(id, |t| t.nav.step = Some(Step::Up { from }));
+        let mut options = NavOptions::in_tab(id);
+        if pinned {
+            options.select = Some(vec![from.to_path_buf()]);
+        }
+        let opened = self.navigate_task(from.parent(), options, cx);
+        let dest = if pinned { self.active_tab_id() } else { id };
+        self.update_tab(dest, |t| t.nav.step = Some(Step::Up { from }));
         opened
     }
 }

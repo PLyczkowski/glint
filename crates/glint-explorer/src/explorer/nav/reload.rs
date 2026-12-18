@@ -90,6 +90,13 @@ impl Explorer {
                 }));
             })
             .ok();
+            // Pinned tabs stay locked to their path instead of walking away or spawning a surprise tab on reload.
+            let pinned = this
+                .update(cx, |this, _| this.tabs.get(&id).is_some_and(|t| t.pinned))
+                .unwrap_or(false);
+            if pinned {
+                return;
+            }
             let up_options = |silent: bool| NavOptions {
                 no_history: true,
                 silent,
@@ -192,6 +199,9 @@ impl Explorer {
             .tabs
             .values()
             .filter(|t| {
+                if t.pinned {
+                    return false;
+                }
                 // The share comes as text, so the tab's location is compared as text.
                 let path = t.location.text().to_lowercase();
                 path == top || path.strip_prefix(&top).is_some_and(|rest| rest.starts_with('\\'))

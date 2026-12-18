@@ -120,6 +120,30 @@ impl Explorer {
         }
     }
 
+    /// Opens a new unpinned tab in `from`'s pane for a navigation redirected out of a pinned tab, making it
+    /// active in that pane without starting its own load (the caller's navigation loads it).
+    pub(super) fn open_redirected_tab(&mut self, from: TabId, target: Location, cx: &mut Context<Self>) -> TabId {
+        let pane = self.pane_of(from).unwrap_or(self.active_pane);
+        let per_folder = super::model::Prefs::one(cx, |s| s.folder.per_folder_views);
+        let source_view = self.tabs.get(&from).map_or(ViewMode::List, |t| t.view);
+        let view = if per_folder && source_view == ViewMode::Grid {
+            ViewMode::List
+        } else {
+            source_view
+        };
+        let added = self.add_tab(target, pane, Some(from), Some(view), None);
+        if let Some(p) = self.panes.get_mut(pane) {
+            p.active = added;
+        }
+        if pane == self.active_pane {
+            self.set_quick_look(false, cx);
+            self.editing_address = false;
+        }
+        cx.emit(ExplorerEvent::TabsChanged);
+        self.changed(cx);
+        added
+    }
+
     /// Shows tab `id` in its pane and makes that pane the active one.
     pub fn activate_tab(&mut self, id: TabId, cx: &mut Context<Self>) {
         let Some(pane) = self.pane_of(id) else {
@@ -251,7 +275,9 @@ impl Explorer {
         }
     }
 
-    /// Pins or unpins `id`. Pinned tabs stay grouped at the start of their pane and cannot be closed until unpinned.
+    /// Pins or unpins `id`. Pinned tabs stay grouped at the start of their pane, stay locked to their folder
+    /// (navigating elsewhere opens a new tab, matching Directory Opus locked tabs), and cannot be closed until
+    /// unpinned.
     pub fn toggle_pin_tab(&mut self, id: TabId, cx: &mut Context<Self>) {
         let Some(pane) = self.pane_of(id) else {
             return;
@@ -261,6 +287,12 @@ impl Explorer {
         };
         let now_pinned = !tab.pinned;
         tab.pinned = now_pinned;
+        if now_pinned {
+            let here = tab.location.clone();
+            tab.back.retain(|v| super::history::same_location(&v.location, &here));
+            tab.forward
+                .retain(|v| super::history::same_location(&v.location, &here));
+        }
         let pinned_other = self.panes.get(pane).map_or(0, |p| {
             p.tabs
                 .iter()

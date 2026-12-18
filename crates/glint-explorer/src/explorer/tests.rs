@@ -2326,3 +2326,84 @@ fn pinned_tabs_stay_at_start_resist_close_and_persist_with_custom_names(cx: &mut
     h.run(cx, |e, cx| e.close_tab(Some(tab_c), cx));
     assert_eq!(h.tab_paths(cx, 0), ["C:\\b"]);
 }
+
+#[gpui_kit::test]
+fn pinned_tab_locks_its_folder_and_opens_navigations_in_a_new_tab(cx: &mut TestAppContext) {
+    let _guard = testing::lock();
+    let h = harness(cx);
+    standard_disk(&h.disk);
+    assert!(h.go(cx, "C:\\b"));
+    assert!(h.go(cx, "C:\\a"));
+    let pinned_id = h.read(cx, Explorer::active_tab_id);
+    // Pinning clears Back/Forward history to other folders so Back won't leave the pinned folder.
+    assert_eq!(h.history(cx).0, ["C:\\b"]);
+    h.run(cx, |e, cx| e.toggle_pin_tab(pinned_id, cx));
+    assert!(h.history(cx).0.is_empty());
+
+    // Navigating to the same folder (even in another case) stays in the pinned tab without spawning a duplicate.
+    assert!(h.go(cx, "c:\\a\\"));
+    assert_eq!(h.read(cx, Explorer::active_tab_id), pinned_id);
+    assert_eq!(h.tab_paths(cx, 0), ["C:\\a"]);
+
+    // Opening a subfolder inside a pinned tab opens it in a new active unpinned tab, leaving the pinned tab untouched.
+    let sub = folder("C:\\a", "sub");
+    let open = h.explorer.update(cx, |e, cx| e.open_entry(&sub, cx));
+    assert!(cx.foreground_executor().block_test(open));
+    let sub_tab = h.read(cx, Explorer::active_tab_id);
+    assert_ne!(sub_tab, pinned_id);
+    assert_eq!(h.tab_paths(cx, 0), ["C:\\a", "C:\\a\\sub"]);
+    assert!(h.read(cx, |e| e.tab(pinned_id).is_some_and(|t| t.pinned)));
+    assert!(h.read(cx, |e| e.tab(sub_tab).is_some_and(|t| !t.pinned)));
+
+    // Going up from a pinned tab opens the parent in a new tab with the pinned folder selected.
+    h.run(cx, |e, cx| e.activate_tab(pinned_id, cx));
+    let up = h.explorer.update(cx, Explorer::go_up);
+    assert!(cx.foreground_executor().block_test(up));
+    let up_tab = h.read(cx, Explorer::active_tab_id);
+    assert_ne!(up_tab, pinned_id);
+    assert_eq!(h.tab_paths(cx, 0), ["C:\\a", "C:\\", "C:\\a\\sub"]);
+    assert_eq!(
+        h.read(cx, |e| e
+            .tab(up_tab)
+            .and_then(|t| t.selection.focus().map(Path::to_path_buf))),
+        Some(PathBuf::from("C:\\a"))
+    );
+
+    // Reloading a pinned tab whose folder disappeared does not navigate away or spawn an extra tab.
+    h.run(cx, |e, cx| e.activate_tab(pinned_id, cx));
+    h.disk.fail_listing("C:\\a", ListKind::Gone, "missing");
+    let reload = h.explorer.update(cx, |e, cx| e.reload(Some(pinned_id), cx));
+    cx.foreground_executor().block_test(reload);
+    assert_eq!(h.read(cx, Explorer::active_tab_id), pinned_id);
+    assert_eq!(h.tab_paths(cx, 0), ["C:\\a", "C:\\", "C:\\a\\sub"]);
+
+    // Unpinning restores normal in-place navigation.
+    h.run(cx, |e, cx| e.toggle_pin_tab(pinned_id, cx));
+    assert!(h.go(cx, "C:\\c"));
+    assert_eq!(h.read(cx, Explorer::active_tab_id), pinned_id);
+    assert_eq!(h.tab_paths(cx, 0), ["C:\\c", "C:\\", "C:\\a\\sub"]);
+}
+
+#[gpui_kit::test]
+fn open_in_other_pane_respects_pinned_tab_without_stealing_focus(cx: &mut TestAppContext) {
+    let _guard = testing::lock();
+    let h = harness(cx);
+    standard_disk(&h.disk);
+    assert!(h.go(cx, "C:\\a"));
+    h.run(cx, Explorer::toggle_dual);
+    assert!(h.go(cx, "C:\\b"));
+    let right_pinned = h.read(cx, Explorer::active_tab_id);
+    h.run(cx, |e, cx| e.toggle_pin_tab(right_pinned, cx));
+    h.run(cx, |e, cx| e.focus_pane(0, cx));
+
+    let opened = h
+        .explorer
+        .update(cx, |e, cx| e.open_in_other_pane(Location::parse("C:\\c"), Some(0), cx));
+    assert!(cx.foreground_executor().block_test(opened));
+    assert_eq!(h.read(cx, Explorer::active_pane), 0);
+    assert_eq!(h.tab_paths(cx, 1), ["C:\\b", "C:\\c"]);
+    assert_eq!(
+        h.read(cx, |e| e.pane_tab(1).map(|t| t.location.text().into_owned())),
+        Some("C:\\c".to_string())
+    );
+}
