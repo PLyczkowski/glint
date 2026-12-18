@@ -332,6 +332,19 @@ fn row_spacing_defaults_to_compact_omits_default_and_round_trips() {
 }
 
 #[test]
+fn show_folder_header_omits_default_and_round_trips() {
+    let default = AppState::default();
+    assert!(!default.settings.folder.show_folder_header);
+    let default_json = persisted_json(&default).unwrap();
+    assert!(!default_json.contains("showFolderHeader"));
+    let mut state = AppState::default();
+    state.settings.folder.show_folder_header = true;
+    let json = persisted_json(&state).unwrap();
+    assert!(json.contains(r#""showFolderHeader":true"#), "{json}");
+    assert_eq!(load_persisted(&json), state);
+}
+
+#[test]
 fn folder_animations_omits_default_and_round_trips() {
     let default = AppState::default();
     assert!(!default.settings.app.folder_animations);

@@ -68,8 +68,10 @@ impl Workspace {
         // The search and closed-folder bars, then the compare bar, on top of everything else in the pane (each draws
         // nothing when it has nothing to say).
         // Over them all, the head: the folder's name and what is in it (nothing for This PC, the map, or a search).
-        let horizontal_tabs = state::settings(cx).sidebar.horizontal_tabs;
-        let headed = shows_rows || matches!(shown_in(pane, cx), Some(Shown::Columns));
+        let settings = state::settings(cx);
+        let horizontal_tabs = settings.sidebar.horizontal_tabs;
+        let headed =
+            settings.folder.show_folder_header && (shows_rows || matches!(shown_in(pane, cx), Some(Shown::Columns)));
         let view = col()
             .size_full()
             .when(horizontal_tabs, |view| {

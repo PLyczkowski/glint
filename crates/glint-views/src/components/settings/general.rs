@@ -338,6 +338,16 @@ impl SettingsView {
                 t,
             ),
             Self::flag(
+                "show-folder-header",
+                t!("Folder header banner"),
+                Some(t!(
+                    "Show the large folder title and file-type category pills above the file list"
+                )),
+                s.folder.show_folder_header,
+                |s, v| s.folder.show_folder_header = v,
+                t,
+            ),
+            Self::flag(
                 "folder-animations",
                 t!("Folder open animation"),
                 Some(t!(

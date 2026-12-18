@@ -281,6 +281,7 @@ pub struct StripSettings {
 
 /// What a folder keeps and shows of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[expect(clippy::struct_excessive_bools, reason = "four independent folder view flags")]
 pub struct FolderSettings {
     /// Each folder keeps its own columns, sort and view; off, every folder has `list_columns` and `sort`.
     pub per_folder_views: bool,
@@ -288,6 +289,8 @@ pub struct FolderSettings {
     pub show_readme: bool,
     /// Whether the README above the list is open rather than folded to its title, off by default.
     pub readme_open: bool,
+    /// Show the large folder title and file-type category pills banner above each pane's file list, off by default.
+    pub show_folder_header: bool,
 }
 
 /// How Glint starts and stays.
@@ -506,6 +509,7 @@ impl Default for Settings {
                 per_folder_views: true,
                 show_readme: true,
                 readme_open: false,
+                show_folder_header: false,
             },
             startup: StartupSettings {
                 restore_tabs: true,
@@ -554,7 +558,8 @@ impl Serialize for Settings {
                 + usize::from(self.row_spacing != RowSpacing::default())
                 + usize::from(self.app.folder_animations)
                 + usize::from(!self.startup.focus_new_tab)
-                + usize::from(!self.sidebar.shown),
+                + usize::from(!self.sidebar.shown)
+                + usize::from(self.folder.show_folder_header),
         )?;
         out.serialize_field("theme", &self.theme)?;
         out.serialize_field("backdrop", &self.backdrop)?;
@@ -637,6 +642,9 @@ impl Serialize for Settings {
         }
         if !self.sidebar.shown {
             out.serialize_field("showSidebar", &self.sidebar.shown)?;
+        }
+        if self.folder.show_folder_header {
+            out.serialize_field("showFolderHeader", &self.folder.show_folder_header)?;
         }
         out.end()
     }
@@ -725,4 +733,5 @@ lenient_deserialize!(Settings {
     "folderAnimations" => app.folder_animations,
     "focusNewTab" => startup.focus_new_tab,
     "showSidebar" => sidebar.shown,
+    "showFolderHeader" => folder.show_folder_header,
 });

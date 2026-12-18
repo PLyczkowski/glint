@@ -232,6 +232,11 @@ pub const SEARCH: &[Entry] = &[
     ),
     entry(
         Page::Appearance,
+        glint_model::english!("Folder header banner"),
+        "header banner title category pills compact hide collapse",
+    ),
+    entry(
+        Page::Appearance,
         glint_model::english!("Folder open animation"),
         "zoom dive rise swap transition animation opening folders switching tabs motion",
     ),

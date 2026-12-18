@@ -189,6 +189,8 @@ fn expected() -> AppState {
                 per_folder_views: false,
                 show_readme: false,
                 readme_open: true,
+                // Newer than the file.
+                show_folder_header: false,
             },
             startup: StartupSettings {
                 restore_tabs: false,

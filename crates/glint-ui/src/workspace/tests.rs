@@ -332,6 +332,15 @@ fn the_windows_light_is_the_color_of_the_place_shown_and_turns_when_the_place_ch
 fn the_sheet_is_headed_by_the_folder_and_not_by_this_pc(cx: &mut TestAppContext) {
     let _guard = testing::lock();
     let (mut visual, _) = open_workspace(cx, false);
+    // By default the tall folder header banner is hidden so files start immediately at the top of the sheet.
+    let default_found = visual.update(|window, cx| {
+        window.render_frame(cx);
+        window.try_find("pane-head-title").is_some()
+    });
+    assert!(!default_found, "folder header banner defaults to hidden");
+    // Enabling the folder header banner shows the folder title at the top of the sheet, but still not for This PC.
+    visual.update(|_, cx| state::update(cx, |s| s.folder.show_folder_header = true));
+    visual.run_until_parked();
     let head = bounds_of(&mut visual, "pane-head-title");
     let (sheet, dock) = (bounds_of(&mut visual, "content"), bounds_of(&mut visual, "dock"));
     // The name is at the top of the sheet, over the files, clear of the dock.
