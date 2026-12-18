@@ -145,10 +145,14 @@ impl Workspace {
     fn plan(&self, pane: usize, before: &Showing, now: &Showing, window: &Window, cx: &App) -> Option<stage::Plan> {
         use stage::Plan;
         let views = self.panes[pane].as_ref()?;
+        let animate_folders = state::try_settings(cx).is_some_and(|s| s.app.folder_animations);
         if before.tab != now.tab {
-            return Some(Plan::Swap);
+            return animate_folders.then_some(Plan::Swap);
         }
         if before.key != now.key {
+            if !animate_folders {
+                return None;
+            }
             if before.find || now.find {
                 return Some(Plan::Swap);
             }
@@ -192,7 +196,7 @@ impl Workspace {
         match (before.shown, now.shown) {
             (before, now) if before == now => None,
             (Some(Shown::List), Some(Shown::Grid)) | (Some(Shown::Grid), Some(Shown::List)) => Some(Plan::Morph),
-            _ => Some(Plan::Swap),
+            _ => animate_folders.then_some(Plan::Swap),
         }
     }
 }

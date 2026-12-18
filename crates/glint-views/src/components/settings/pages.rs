@@ -232,6 +232,11 @@ pub const SEARCH: &[Entry] = &[
     ),
     entry(
         Page::Appearance,
+        glint_model::english!("Folder open animation"),
+        "zoom dive rise swap transition animation opening folders switching tabs motion",
+    ),
+    entry(
+        Page::Appearance,
         glint_model::english!("Touchpad haptics"),
         "haptics feedback touchpad vibration tactile",
     ),

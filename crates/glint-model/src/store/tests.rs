@@ -332,6 +332,19 @@ fn row_spacing_defaults_to_compact_omits_default_and_round_trips() {
 }
 
 #[test]
+fn folder_animations_omits_default_and_round_trips() {
+    let default = AppState::default();
+    assert!(!default.settings.app.folder_animations);
+    let default_json = persisted_json(&default).unwrap();
+    assert!(!default_json.contains("folderAnimations"));
+    let mut state = AppState::default();
+    state.settings.app.folder_animations = true;
+    let json = persisted_json(&state).unwrap();
+    assert!(json.contains(r#""folderAnimations":true"#), "{json}");
+    assert_eq!(load_persisted(&json), state);
+}
+
+#[test]
 fn focus_new_tab_omits_default_and_round_trips() {
     let default = AppState::default();
     assert!(default.settings.startup.focus_new_tab);

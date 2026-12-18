@@ -325,7 +325,7 @@ impl PaneHead {
     /// Arriving: the name comes in from the start edge as it clears, and the band grows to its width.
     pub(super) fn arrive(&self, name_row: Div, band: Div, cx: &App) -> (AnyElement, AnyElement) {
         use gpui_kit::{Animation, AnimationExt as _};
-        if cx.reduce_motion() {
+        if cx.reduce_motion() || !crate::state::try_settings(cx).is_some_and(|s| s.app.folder_animations) {
             // New for each folder, as the animations are: a chip or a part that comes under a still pointer is told
             // of it, where one that only changed its kind would not be.
             return (

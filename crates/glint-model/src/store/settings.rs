@@ -373,12 +373,15 @@ pub struct CompareSettings {
 
 /// The app itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[expect(clippy::struct_excessive_bools, reason = "four independent app behavior flags")]
 pub struct AppSettings {
     /// Updates download in the background and install on quitting Glint or after a start with Windows (Settings →
     /// About); off, Glint only says a new version is out.
     pub auto_update: bool,
     /// Subtle tactile cues on Precision Touchpads (zoom detents, boundary bumps, File Basket snaps, checksum match).
     pub haptics: bool,
+    /// Zoom and transition animations when opening folders or switching tabs, off by default.
+    pub folder_animations: bool,
     /// What XYplorer's `tag.dat` gains comes into Glint when Glint starts or comes to the front.
     /// Off until chosen.
     pub follow_xyplorer: bool,
@@ -530,6 +533,7 @@ impl Default for Settings {
             app: AppSettings {
                 auto_update: true,
                 haptics: true,
+                folder_animations: false,
                 follow_xyplorer: false,
             },
         }
@@ -548,6 +552,7 @@ impl Serialize for Settings {
                 + usize::from(self.color_scheme.is_some())
                 + usize::from(!self.new_tab_folder.as_os_str().is_empty())
                 + usize::from(self.row_spacing != RowSpacing::default())
+                + usize::from(self.app.folder_animations)
                 + usize::from(!self.startup.focus_new_tab)
                 + usize::from(!self.sidebar.shown),
         )?;
@@ -623,6 +628,9 @@ impl Serialize for Settings {
         }
         if self.row_spacing != RowSpacing::default() {
             out.serialize_field("rowSpacing", &self.row_spacing)?;
+        }
+        if self.app.folder_animations {
+            out.serialize_field("folderAnimations", &self.app.folder_animations)?;
         }
         if !self.startup.focus_new_tab {
             out.serialize_field("focusNewTab", &self.startup.focus_new_tab)?;
@@ -714,6 +722,7 @@ lenient_deserialize!(Settings {
     "colorScheme" => color_scheme,
     "newTabFolder" => new_tab_folder with path_json::deserialize,
     "rowSpacing" => row_spacing,
+    "folderAnimations" => app.folder_animations,
     "focusNewTab" => startup.focus_new_tab,
     "showSidebar" => sidebar.shown,
 });

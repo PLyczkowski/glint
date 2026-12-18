@@ -537,6 +537,17 @@ fn a_pane_is_cued_into_a_folder_out_of_it_and_over_to_somewhere_else(cx: &mut Te
             .update(|_, cx| Workspace::explorer(cx, |e, cx| e.navigate(location, explorer::NavOptions::default(), cx)));
     };
     let (start, _) = cue(&mut visual);
+    // With folder_animations off (default), opening folders and opening/switching tabs cue no zoom animation.
+    go(&mut visual, "C:\\Work\\src");
+    assert_eq!(cue(&mut visual), (start, "none"));
+    go(&mut visual, "C:\\Work");
+    assert_eq!(cue(&mut visual), (start, "none"));
+    visual.update(|_, cx| Workspace::explorer(cx, |e, cx| e.open_in_new_tab(Location::parse("C:\\Work\\src"), cx)));
+    assert_eq!(cue(&mut visual), (start, "none"));
+    visual.update(|_, cx| Workspace::explorer(cx, |e, cx| e.close_tab(None, cx)));
+    assert_eq!(cue(&mut visual), (start, "none"));
+    // With folder_animations enabled, dive/rise/swap cues fire as folders open, close, and tabs switch.
+    visual.update(|_, cx| state::update(cx, |s| s.app.folder_animations = true));
     // Into a folder whose row the list drew: from the row.
     go(&mut visual, "C:\\Work\\src");
     assert_eq!(cue(&mut visual), (start + 1, "dive"));

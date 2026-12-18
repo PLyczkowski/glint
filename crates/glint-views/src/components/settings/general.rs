@@ -338,6 +338,16 @@ impl SettingsView {
                 t,
             ),
             Self::flag(
+                "folder-animations",
+                t!("Folder open animation"),
+                Some(t!(
+                    "Zoom and transition animations when opening folders or switching tabs"
+                )),
+                s.app.folder_animations,
+                |s, v| s.app.folder_animations = v,
+                t,
+            ),
+            Self::flag(
                 "haptics",
                 t!("Touchpad haptics"),
                 Some(t!(

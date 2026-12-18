@@ -219,6 +219,8 @@ fn expected() -> AppState {
             app: AppSettings {
                 auto_update: false,
                 haptics: false,
+                // Newer than the file.
+                folder_animations: false,
                 follow_xyplorer: true,
             },
         },
