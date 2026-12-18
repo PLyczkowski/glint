@@ -1,0 +1,6 @@
+---
+description:
+globs:
+alwaysApply: true
+---
+Follow the rules from the [`AGENTS.md`](../../AGENTS.md) file

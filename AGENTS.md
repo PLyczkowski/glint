@@ -1,0 +1,44 @@
+# Project Rules
+
+## Local instructions and project guides
+
+If `AGENTS.local.md` exists next to this file, read and follow it as additional local machine/worktree instructions.
+
+Read [`CONTRIBUTING.md`](CONTRIBUTING.md) before making code changes. It documents the 11-crate workspace layout, core principles, Rust and Win32 code style rules (`unsafe` safety notes, Windows 10 1809 import compatibility, no panics on external input), commit style, and verification checks.
+
+For UI changes, read [`docs/architecture/ui.md`](docs/architecture/ui.md) first: build views from `crate::kit` and `crate::theme`, wrap all user-visible text in `t!` ([`docs/translating.md`](docs/translating.md)), keep accessibility and RTL working, and keep I/O off the UI thread.
+
+## Single build and restarting Glint
+
+This checkout maintains **one release build** (`target\ui\release\Glint.exe`) that the user runs directly as their live file manager.
+
+- Whenever you need to build `Glint.exe`, run:
+  ```powershell
+  powershell -NoProfile -ExecutionPolicy Bypass -File scripts\rebuild.ps1
+  ```
+- What it does:
+  1. Checks whether `Glint.exe` is currently running.
+  2. If running, closes it gracefully (`CloseMainWindow()`) and waits for it to exit so Glint flushes its open tabs, panes, and window placement to `%APPDATA%\com.shado.shadui-ripgrep\state.json` and `window.json`.
+  3. Builds `cargo build --release -p glint` in place (updating `target\ui\release\Glint.exe`).
+  4. If Glint was running before the build, relaunches `target\ui\release\Glint.exe` with no folder arguments so Glint restores the previous session and all open tabs — even if the build failed.
+- Never force-kill `Glint.exe` without attempting a graceful close first, and never modify or delete `%APPDATA%\com.shado.shadui-ripgrep\state.json` or `window.json`.
+- End-to-end tests (`tests\e2e\run.ps1`, see [`tests/e2e/README.md`](tests/e2e/README.md)) refuse to run while another `Glint.exe` is open and drive real mouse/keyboard input. Only run them when explicitly needed, close the running Glint gracefully first, and relaunch `target\ui\release\Glint.exe` afterward so the user's open tabs come back.
+
+## Temporary files
+
+Put temporary worktrees, scratch files, and disposable test output under `.tmp/` (gitignored), never `tmp/`.
+
+## Fork workflow (downstream sync only)
+
+- `origin` is `PLyczkowski/glint` (this fork); `upstream` is `shadijhade/glint` (the original project).
+- Sync **downstream only**: pull updates from `upstream/master` into `master` and push to `origin/master`. Do not open PRs against `upstream` unless explicitly asked.
+- Keep fork-specific additions self-contained (prefer separate files over editing upstream-owned files) so downstream merges stay conflict-free.
+
+## Verification
+
+Run the checks relevant to your change (see [`CONTRIBUTING.md#checks`](CONTRIBUTING.md#checks)):
+- `cargo fmt --all -- --check`
+- `cargo clippy --workspace --all-targets -- -D warnings` (and `cargo clippy --workspace -- -D warnings` for shipped code)
+- `cargo test` for the affected crates (or `--workspace`)
+- `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --document-private-items` when changing docs/comments
+- `node scripts/check-imports.mjs` when adding or changing Win32 API calls

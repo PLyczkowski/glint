@@ -25,3 +25,8 @@ __pycache__/
 
 # rg.exe and fd.exe: downloaded by scripts/fetch-tools.mjs, verified against crates/glint/binaries/pinned.json
 /crates/glint/binaries/*.exe
+
+# Local scratch files, temporary worktrees, and per-machine agent notes
+.tmp/
+AGENTS.local.md
+.claude/settings.local.json
