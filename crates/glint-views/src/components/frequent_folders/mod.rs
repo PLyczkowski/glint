@@ -244,7 +244,7 @@ impl FrequentFolders {
 
     fn tile(&self, index: usize, tile: &Tile, cx: &mut Context<Self>) -> impl IntoElement {
         let t = theme::tokens(cx).clone();
-        let folder = theme::Tailwind::Amber500.hsla();
+        let folder = theme::folder_tone(cx);
         let (open_path, middle_path, menu_path, tip) = (
             tile.path.clone(),
             tile.path.clone(),

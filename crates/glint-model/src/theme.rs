@@ -180,7 +180,7 @@ pub fn built_in_themes() -> Vec<ThemeDefinition> {
 
 /// `FilePilot`'s Eridanus color scheme: cool slate dark grays (`#37383c` sheet, `#3d3e42` sidebar/popovers,
 /// `#55565a` active tab, `#515257` hairlines), crisp cyan-blue accents (`#0079a6` / `#1295c9`), steel-teal
-/// selection fills (`#1e566d`), warm golden folders (`#f0d072`), and no aurora wash.
+/// selection fills (`#1e566d`), buttery-yellow folders (`#f4d36e`), and no aurora wash.
 #[must_use]
 pub fn filepilot_theme() -> ThemeDefinition {
     let s = |v: &str| Some(v.to_string());
@@ -220,7 +220,7 @@ pub fn filepilot_theme() -> ThemeDefinition {
             field_focus: s("#2c2d31"),
             success: s("#34d399"),
             warning: s("#fbbf24"),
-            folder: s("#f0d072"),
+            folder: s("#f4d36e"),
             ..ThemeColors::default()
         },
     }

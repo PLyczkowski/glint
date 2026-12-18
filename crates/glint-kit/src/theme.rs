@@ -1108,6 +1108,13 @@ pub fn kind_tone(kind: &glint_model::file_types::Kind, cx: &App) -> KindTone {
         static CACHE: RefCell<HashMap<CacheKey, KindTone>> = RefCell::new(HashMap::with_capacity(64));
     }
     let t = tokens(cx);
+    if kind.icon == glint_model::file_types::Icon::Folder {
+        let color = folder_tone(cx);
+        return KindTone {
+            color,
+            fill: Some(color.opacity(if t.dark { 0.70 } else { 0.80 })),
+        };
+    }
     let mf = t.muted_foreground;
     let key: CacheKey = (
         kind.tone.as_ptr() as usize,
@@ -1192,11 +1199,13 @@ pub fn place_tone(place: Place, cx: &App) -> Hsla {
     rgb(hex).into()
 }
 
-/// The folder's color (amber by default, or the active color scheme's folder tone), as rows, tiles and the tree draw it.
+/// Default folder color matching FilePilot's pale buttery Windows folder tone (`#f4d36e`).
+const DEFAULT_FOLDER: u32 = 0x00f4_d36e;
+
+/// The folder's color (pale buttery yellow by default, or the active color scheme's folder tone),
+/// as rows, tiles, tabs, previews and the tree draw it.
 pub fn folder_tone(cx: &App) -> Hsla {
-    tokens(cx)
-        .folder
-        .unwrap_or_else(|| kind_tone(glint_model::file_types::folder_kind(), cx).color)
+    tokens(cx).folder.unwrap_or_else(|| hex(DEFAULT_FOLDER))
 }
 
 /// The family that everything but code is written in, as the kit's theme holds it.

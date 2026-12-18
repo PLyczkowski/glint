@@ -227,6 +227,11 @@ fn filepilot_color_scheme_applies_slate_palette_and_disables_aurora(cx: &mut gpu
         let t = tokens(cx);
         assert!(t.dark);
         assert!(!t.aurora, "FilePilot uses flat slate chrome without aurora wash");
-        assert!(t.folder.is_some(), "FilePilot sets warm golden folder icons");
+        assert!(t.folder.is_some(), "FilePilot sets buttery-yellow folder icons");
+        assert_eq!(
+            kind_tone(glint_model::file_types::folder_kind(), cx).color,
+            folder_tone(cx),
+            "folder rows and tiles follow the theme's folder tone"
+        );
     });
 }

@@ -201,7 +201,7 @@ impl Render for FolderCard {
             icon(IconName::FolderOpen)
                 .size(px(64.))
                 .flex_none()
-                .text_color(theme::Tailwind::Amber500.hsla()),
+                .text_color(theme::folder_tone(cx)),
         );
         match &self.counts {
             None => {}
