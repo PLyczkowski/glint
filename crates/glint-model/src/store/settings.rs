@@ -281,6 +281,7 @@ pub struct StartupSettings {
 
 /// The sidebar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[expect(clippy::struct_excessive_bools, reason = "four independent sidebar display flags")]
 pub struct SidebarSettings {
     /// The sidebar's folder tree: drives, Quick access and pinned folders open to show their folders.
     pub folder_tree: bool,
@@ -289,6 +290,8 @@ pub struct SidebarSettings {
     /// The sidebar's Quick access as tiles, two to a line; off, one place a line, each with the folder tree's
     /// arrow.
     pub sidebar_tiles: bool,
+    /// Show each pane's open tabs in a horizontal bar above its files instead of in the sidebar rail.
+    pub horizontal_tabs: bool,
 }
 
 /// Copying and deleting.
@@ -479,6 +482,7 @@ impl Default for Settings {
                 folder_tree: true,
                 tree_follows: false,
                 sidebar_tiles: true,
+                horizontal_tabs: false,
             },
             file_ops: FileOpSettings {
                 copy_queue: false,
@@ -507,6 +511,7 @@ impl Serialize for Settings {
             52 + usize::from(self.cleanup != CleanupSettings::default())
                 + usize::from(!self.custom_commands.is_empty())
                 + usize::from(!self.hide_patterns.is_empty())
+                + usize::from(self.sidebar.horizontal_tabs),
         )?;
         out.serialize_field("theme", &self.theme)?;
         out.serialize_field("backdrop", &self.backdrop)?;
@@ -568,6 +573,9 @@ impl Serialize for Settings {
         }
         if !self.hide_patterns.is_empty() {
             out.serialize_field("hidePatterns", &self.hide_patterns)?;
+        }
+        if self.sidebar.horizontal_tabs {
+            out.serialize_field("horizontalTabs", &self.sidebar.horizontal_tabs)?;
         }
         out.end()
     }
@@ -649,4 +657,5 @@ lenient_deserialize!(Settings {
     "previewLabelsOpen" => strip.labels_open,
     "customCommands" => custom_commands with read_commands,
     "hidePatterns" => hide_patterns,
+    "horizontalTabs" => sidebar.horizontal_tabs,
 });

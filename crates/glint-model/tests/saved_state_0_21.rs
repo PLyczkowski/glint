@@ -193,6 +193,8 @@ fn expected() -> AppState {
                 folder_tree: false,
                 tree_follows: true,
                 sidebar_tiles: false,
+                // Newer than the file.
+                horizontal_tabs: false,
             },
             file_ops: FileOpSettings {
                 copy_queue: true,

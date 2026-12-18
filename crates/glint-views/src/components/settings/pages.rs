@@ -278,6 +278,11 @@ pub const SEARCH: &[Entry] = &[
     ),
     entry(
         Page::Files,
+        glint_model::english!("Horizontal tabs"),
+        "tabs bar strip top vertical sidebar",
+    ),
+    entry(
+        Page::Files,
         glint_model::english!("Copy and move with Glint's queue"),
         "copy queue transfers paste",
     ),

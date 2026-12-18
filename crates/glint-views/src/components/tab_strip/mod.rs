@@ -59,6 +59,10 @@ enum TearOff {
 /// What a row of a tab's or a pane's menu does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum TabAction {
+    /// Pins or unpins the tab.
+    TogglePin(TabId),
+    /// Opens a dialog to give the tab a custom label.
+    Rename(TabId),
     /// Opens a copy of the tab beside it.
     Duplicate(TabId),
     /// Shows the tab's folder in the other pane, opening it if there is one pane.
@@ -150,6 +154,8 @@ struct TabData {
     /// The tooltip: the path, or what the special place is.
     tooltip: SharedString,
     glyph: Glyph,
+    /// Whether the tab is pinned at the start of its pane and protected from closing.
+    pinned: bool,
     /// A loading folder or a running search: the icon pulses.
     busy: bool,
     /// The folder files dropped on the tab go into: not a search, an archive, a closed folder, This PC, Recent or the
@@ -169,8 +175,9 @@ struct PaneData {
     current: bool,
 }
 
-/// What a tab is called: a search's query, the fixed names translated, a drive's name, a folder's name.
-pub(crate) fn name_of(explorer: &Explorer, tab: Option<&Tab>) -> String {
+/// What a tab is called without any custom label: a search's query, the fixed names translated, a drive's name,
+/// or a folder's name.
+pub(super) fn default_name_of(explorer: &Explorer, tab: Option<&Tab>) -> String {
     if let Some(find) = tab.and_then(|t| t.find.as_ref()) {
         return find.query.clone();
     }
@@ -187,6 +194,14 @@ pub(crate) fn name_of(explorer: &Explorer, tab: Option<&Tab>) -> String {
         }
         _ => explorer.tab_name(location),
     }
+}
+
+/// What a tab is called: its custom label if renamed, else [`default_name_of`].
+pub(crate) fn name_of(explorer: &Explorer, tab: Option<&Tab>) -> String {
+    if let Some(custom) = tab.and_then(|t| t.custom_name.as_deref()) {
+        return custom.to_string();
+    }
+    default_name_of(explorer, tab)
 }
 
 /// The picture for what a tab shows: a search, a special place, a known folder, a drive, else a folder.
@@ -244,6 +259,7 @@ fn tab_data(explorer: &Explorer, id: TabId) -> TabData {
         name: name.into(),
         tooltip: tooltip.into(),
         glyph,
+        pinned: tab.is_some_and(|t| t.pinned),
         busy: tab.is_some_and(|t| t.loading || t.find.as_ref().is_some_and(|f| f.running)),
         drop_into: tab
             .filter(|t| {
@@ -341,6 +357,25 @@ fn slot_at(y: Pixels, tabs: &[Bounds<Pixels>]) -> usize {
     tabs.iter()
         .position(|b| y < b.origin.y + b.size.height / 2.)
         .unwrap_or(tabs.len())
+}
+
+/// The gap a tab dropped at horizontal position `x` would take in a horizontal strip (`rtl` mirrors the order).
+fn slot_at_x(x: Pixels, tabs: &[Bounds<Pixels>], rtl: bool) -> usize {
+    tabs.iter()
+        .position(|b| {
+            let mid = b.origin.x + b.size.width / 2.;
+            if rtl { x > mid } else { x < mid }
+        })
+        .unwrap_or(tabs.len())
+}
+
+/// How [`TabStrip`] lays out its tabs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum StripLayout {
+    /// Vertical list(s) in the left sidebar rail, showing all open panes.
+    Vertical,
+    /// Horizontal bar above a single pane's file list.
+    Horizontal(usize),
 }
 
 /// The overlay shown over a pane's files while a tab is dragged: dropping there moves the tab into that pane (not its
@@ -461,6 +496,8 @@ impl RenderOnce for PaneDropZone {
 /// button and, in dual-pane view, its pane menu button.
 pub struct TabStrip {
     explorer: Entity<Explorer>,
+    /// Whether this strip draws vertically in the sidebar or horizontally above one pane.
+    layout: StripLayout,
     /// Each pane's strip scroll, by pane.
     scrolls: Vec<ScrollHandle>,
     /// Around each pane's + button, to show it while the keyboard is on it (it is hidden otherwise).
@@ -491,8 +528,17 @@ pub struct TabStrip {
 }
 
 impl TabStrip {
-    /// The strip, reading the app's explorer (`explorer::explorer(cx)`, so `explorer::init` must have run).
-    pub fn new(_window: &mut Window, cx: &mut Context<Self>) -> Self {
+    /// The vertical strip in the sidebar rail, showing every open pane.
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self::with_layout(StripLayout::Vertical, window, cx)
+    }
+
+    /// A horizontal tab bar for one pane (`pane`), placed above its file list.
+    pub fn for_pane(pane: usize, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self::with_layout(StripLayout::Horizontal(pane), window, cx)
+    }
+
+    fn with_layout(layout: StripLayout, _window: &mut Window, cx: &mut Context<Self>) -> Self {
         let explorer = explorer::explorer(cx);
         let subscriptions = vec![cx.observe(&explorer, |_, _, cx| cx.notify())];
         let peek = {
@@ -501,6 +547,7 @@ impl TabStrip {
         };
         Self {
             explorer,
+            layout,
             scrolls: Vec::new(),
             plus_focus: Vec::new(),
             pane_menu_bounds: Vec::new(),
@@ -569,7 +616,7 @@ impl TabStrip {
         let popup = menu::Popup::show(nodes, label, at, window, cx, |this, chose, window, cx| {
             this.close_popup(window, cx);
             if let Some(action) = chose {
-                this.chose(action, cx);
+                this.chose(action, window, cx);
             }
         });
         if popup.is_some() {
@@ -606,9 +653,15 @@ impl TabStrip {
     }
 
     /// Does what a row of the tab's or the pane's menu says.
-    fn chose(&mut self, action: TabAction, cx: &mut Context<Self>) {
+    fn chose(&mut self, action: TabAction, window: &mut Window, cx: &mut Context<Self>) {
         let explorer = self.explorer.clone();
         match action {
+            TabAction::TogglePin(id) => {
+                explorer.update(cx, |e, cx| e.toggle_pin_tab(id, cx));
+            }
+            TabAction::Rename(id) => {
+                rename::ask_name(window, cx, explorer, id);
+            }
             TabAction::Duplicate(id) => {
                 explorer.update(cx, |e, cx| e.duplicate_tab(id, cx));
             }
@@ -702,8 +755,11 @@ impl TabStrip {
             return;
         };
         let viewport = Bounds::new(point(px(0.), px(0.)), window.viewport_size());
-        // The list runs down the rail: pulled sideways is pulled out of it.
-        let away = (position.x - from.x).abs();
+        // Vertical list: pulled sideways is pulled out of it. Horizontal bar: pulled up/down is pulled out of it.
+        let away = match self.layout {
+            StripLayout::Vertical => (position.x - from.x).abs(),
+            StripLayout::Horizontal(_) => (position.y - from.y).abs(),
+        };
         match tear_off_for(viewport.contains(&position), away) {
             TearOff::No => {}
             TearOff::Now => self.tear_off(id, position, window, cx),
@@ -774,7 +830,9 @@ impl TabStrip {
             "home" => Some(0),
             "end" => Some(tabs.len() - 1),
             "delete" => {
-                let can_close = tabs.len() > 1 || self.explorer.read(cx).is_dual();
+                let e = self.explorer.read(cx);
+                let pinned = e.tab(id).is_some_and(|t| t.pinned);
+                let can_close = !pinned && (tabs.len() > 1 || e.is_dual());
                 if can_close {
                     self.explorer.update(cx, |e, cx| e.close_tab(Some(id), cx));
                 }
@@ -807,34 +865,55 @@ impl Render for TabStrip {
         }
 
         let mut strips = Vec::with_capacity(panes.len());
-        for pane in &panes {
-            let index = pane.index;
-            // Another tab became active: keep it in view.
-            if self.scrolled_to[index] != Some(pane.active) {
-                self.scrolled_to[index] = Some(pane.active);
-                if let Some(at) = pane.tabs.iter().position(|d| d.id == pane.active) {
-                    self.scrolls[index].scroll_to_item(at);
+        match self.layout {
+            StripLayout::Vertical => {
+                for pane in &panes {
+                    let index = pane.index;
+                    // Another tab became active: keep it in view.
+                    if self.scrolled_to[index] != Some(pane.active) {
+                        self.scrolled_to[index] = Some(pane.active);
+                        if let Some(at) = pane.tabs.iter().position(|d| d.id == pane.active) {
+                            self.scrolls[index].scroll_to_item(at);
+                        }
+                    }
+                    let list = self.tab_list(pane, dual, slot, &t, cx);
+                    let header_group = SharedString::from(format!("tab-section-{index}"));
+                    let header = self.pane_header(pane, dual, dragging, header_group.clone(), &t, cx);
+                    strips.push(
+                        col()
+                            .id(SharedString::from(format!("tab-strip-{index}")))
+                            .group(header_group)
+                            .w_full()
+                            .child(header)
+                            .child(list)
+                            .into_any_element(),
+                    );
                 }
             }
-            let list = self.tab_list(pane, dual, slot, &t, cx);
-            let header_group = SharedString::from(format!("tab-section-{index}"));
-            let header = self.pane_header(pane, dual, dragging, header_group.clone(), &t, cx);
-            strips.push(
-                col()
-                    .id(SharedString::from(format!("tab-strip-{index}")))
-                    .group(header_group)
-                    .w_full()
-                    .child(header)
-                    .child(list),
-            );
+            StripLayout::Horizontal(only) => {
+                if let Some(pane) = panes.iter().find(|p| p.index == only) {
+                    let index = pane.index;
+                    if self.scrolled_to[index] != Some(pane.active) {
+                        self.scrolled_to[index] = Some(pane.active);
+                        if let Some(at) = pane.tabs.iter().position(|d| d.id == pane.active) {
+                            self.scrolls[index].scroll_to_item(at);
+                        }
+                    }
+                    strips.push(self.horizontal_bar(pane, dual, slot, &t, cx).into_any_element());
+                }
+            }
         }
 
         let menu = self.popup.as_ref().map(menu::Popup::element);
+        let strip_id = match self.layout {
+            StripLayout::Vertical => SharedString::from("tab-strip"),
+            StripLayout::Horizontal(p) => SharedString::from(format!("tab-strip-h-{p}")),
+        };
         col()
-            .id("tab-strip")
+            .id(strip_id)
             .w_full()
             .flex_none()
-            .gap(space(1.))
+            .when(matches!(self.layout, StripLayout::Vertical), |c| c.gap(space(1.)))
             // Where a tab's drag began, and where it ended if that was outside the lists.
             .on_drag_move(cx.listener(|this, event: &DragMoveEvent<DraggedTab>, _, cx| {
                 if this.drag_from.is_none() {
@@ -859,24 +938,40 @@ fn key_of(action: &dyn Action) -> Option<SharedString> {
         .map(|binding| crate::components::menus::key_text(binding.keys).into())
 }
 
-/// The tab's menu: duplicate, show beside, move, close, close the others, reopen. Built when it opens, so what can't
-/// apply is left out, and what can't now (the last tab's close) is grey.
+/// The tab's menu: pin, rename, duplicate, show beside, move, close, close the others, reopen. Built when it
+/// opens, so what can't apply is left out, and what can't now (the last tab's or a pinned tab's close) is grey.
 fn tab_menu(e: &Explorer, id: TabId) -> Vec<Node> {
     let dual = e.is_dual();
     let pane = e.pane_of(id);
-    let tabs = pane.and_then(|p| e.panes().get(p)).map_or(0, |p| p.tabs.len());
+    let pane_tabs = pane
+        .and_then(|p| e.panes().get(p))
+        .map_or(&[][..], |p| p.tabs.as_slice());
+    let tabs = pane_tabs.len();
+    let pinned = e.tab(id).is_some_and(|t| t.pinned);
+    let other_closable = pane_tabs
+        .iter()
+        .any(|&t| t != id && !e.tab(t).is_some_and(|tab| tab.pinned));
     let has_path = e.tab(id).is_some();
     let side = if dual {
         t!("Open in the other pane")
     } else {
         t!("Open side by side")
     };
-    let mut close = Entry::pick(t!("Close tab"), IconName::X, TabAction::Close(id)).disabled(tabs < 2 && !dual);
+    let (pin_label, pin_icon) = if pinned {
+        (t!("Unpin tab"), IconName::PinOff)
+    } else {
+        (t!("Pin tab"), IconName::Pin)
+    };
+    let mut close =
+        Entry::pick(t!("Close tab"), IconName::X, TabAction::Close(id)).disabled(pinned || (tabs < 2 && !dual));
     close.hint = key_of(&crate::actions::CloseTab);
     let mut reopen =
         Entry::pick(t!("Reopen closed tab"), IconName::RotateCcw, TabAction::Reopen).disabled(!e.can_reopen_tab());
     reopen.hint = key_of(&crate::actions::ReopenClosedTab);
     vec![
+        Some(Entry::pick(pin_label, pin_icon, TabAction::TogglePin(id)).node()),
+        Some(Entry::pick(t!("Rename tab…"), IconName::PenLine, TabAction::Rename(id)).node()),
+        Some(Node::Separator),
         Some(Entry::pick(t!("Duplicate tab"), IconName::Copy, TabAction::Duplicate(id)).node()),
         has_path
             .then(|| Entry::pick(side, IconName::Columns2, TabAction::Side(id)))
@@ -893,8 +988,8 @@ fn tab_menu(e: &Explorer, id: TabId) -> Vec<Node> {
         .map(Entry::node),
         Some(Node::Separator),
         Some(close.node()),
-        // Closing the others needs others.
-        (tabs > 1)
+        // Closing the others needs at least one other unpinned tab.
+        other_closable
             .then(|| Entry::pick(t!("Close other tabs"), IconName::X, TabAction::CloseOthers(id)))
             .map(Entry::node),
         Some(reopen.node()),
@@ -943,6 +1038,7 @@ fn pane_menu(e: &Explorer, pane: usize, even: bool) -> Vec<Node> {
 
 mod draw;
 pub mod menu;
+mod rename;
 
 #[cfg(test)]
 mod tests;

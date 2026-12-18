@@ -822,6 +822,8 @@ fn the_tab_menu_is_a_menu_view_that_keeps_tooltips_away_and_does_its_rows(cx: &m
     assert_eq!(
         labels,
         [
+            "Pin tab",
+            "Rename tab…",
             "Duplicate tab",
             "Open side by side",
             "Close tab",
@@ -866,4 +868,34 @@ fn the_tab_menu_is_a_menu_view_that_keeps_tooltips_away_and_does_its_rows(cx: &m
         "the menu is gone: tooltips are back"
     );
     testing::set_rtl(false);
+}
+
+#[gpui_kit::test]
+fn horizontal_tab_bar_lays_tabs_out_side_by_side_and_hides_close_on_pinned(cx: &mut TestAppContext) {
+    let _guard = testing::lock();
+    cx.update(testing::init);
+    let disk = disk();
+    cx.update(|cx| explorer::init_with(cx, disk.source()));
+    testing::set_rtl(false);
+    let (mut cx, _) = testing::open_window(cx, |window, cx| cx.new(|cx| TabStrip::for_pane(0, window, cx)));
+    act(&mut cx, |e, cx| e.new_tab(Some(Location::parse("C:\\a")), cx));
+    act(&mut cx, |e, cx| e.new_tab(Some(Location::parse("C:\\b")), cx));
+    let tab_a = TabId(2);
+    act(&mut cx, |e, cx| {
+        e.toggle_pin_tab(tab_a, cx);
+        e.rename_tab(tab_a, "Pinned A", cx);
+    });
+    assert_eq!(names(&mut cx, 0), ["Pinned A", "This PC", "b"]);
+    let b1 = bounds(&mut cx, "tab-2");
+    let b2 = bounds(&mut cx, "tab-1");
+    assert!(b1.left() < b2.left(), "tabs sit side by side horizontally");
+    assert_eq!(b1.top(), b2.top(), "tabs share the same row");
+    assert!(
+        snapshot(&mut cx, "Close Pinned A").is_none(),
+        "pinned tab hides its close button"
+    );
+    assert!(
+        snapshot(&mut cx, "Close b").is_some(),
+        "unpinned tab keeps its close button"
+    );
 }

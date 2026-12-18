@@ -1,8 +1,8 @@
 //! Drawing the strip: a tab with its icon and close button, the list of tabs, and the buttons at its end.
 
 use super::{
-    DragChip, DraggedTab, Edge, MOST_SHOWN, PaneData, SPRING_DELAY, Seat, Slot, TAB_HEIGHT, TabData, TabStrip, menu,
-    slot_at,
+    DragChip, DraggedTab, Edge, MOST_SHOWN, PaneData, SPRING_DELAY, Seat, Slot, StripLayout, TAB_HEIGHT, TabData,
+    TabStrip, menu, slot_at, slot_at_x,
 };
 use crate::components::command_bar::keyed;
 use crate::components::peek_card::{self, PeekHost};
@@ -88,22 +88,36 @@ impl TabStrip {
             )
     }
 
-    /// Where a dragged tab would land: a line above this one, or below the last.
-    fn drop_line(edge: Edge, primary: Hsla) -> Div {
-        div()
-            .absolute()
-            .left(space(1.))
-            .right(space(1.))
-            .h(space(0.5))
-            .rounded_full()
-            .bg(primary)
-            .map(|m| {
-                if edge == Edge::Start {
-                    m.top(px(-2.))
-                } else {
-                    m.bottom(px(-2.))
-                }
-            })
+    /// Where a dragged tab would land: a horizontal line above/below in vertical mode, or a vertical bar at the
+    /// start/end edge in horizontal mode.
+    fn drop_line(edge: Edge, horizontal: bool, primary: Hsla) -> Div {
+        if horizontal {
+            let rtl = i18n::is_rtl();
+            let at_left = (edge == Edge::Start) != rtl;
+            div()
+                .absolute()
+                .top(space(1.))
+                .bottom(space(1.))
+                .w(space(0.5))
+                .rounded_full()
+                .bg(primary)
+                .map(|m| if at_left { m.left(px(-2.)) } else { m.right(px(-2.)) })
+        } else {
+            div()
+                .absolute()
+                .left(space(1.))
+                .right(space(1.))
+                .h(space(0.5))
+                .rounded_full()
+                .bg(primary)
+                .map(|m| {
+                    if edge == Edge::Start {
+                        m.top(px(-2.))
+                    } else {
+                        m.bottom(px(-2.))
+                    }
+                })
+        }
     }
 
     /// The tab's face: its icon, name and ×, filled by whether it is shown and whether files are held over it.
@@ -117,6 +131,13 @@ impl TabStrip {
             ..
         } = *seat;
         let glyph = Self::tab_glyph(d, cx);
+        let horizontal = matches!(self.layout, StripLayout::Horizontal(_));
+        let pin_mark = d.pinned.then(|| {
+            icon(IconName::Pin)
+                .size(theme::size::XS)
+                .text_color(t.muted_foreground)
+                .flex_shrink_0()
+        });
         let close = seat.can_close.then(|| self.close_button(d, selected, &group, cx));
         let (here, accent, pressed, primary) = (t.current, t.accent, t.pressed, t.primary);
         let passive_selected = selected && !current;
@@ -129,7 +150,7 @@ impl TabStrip {
             .size_full()
             .gap(space(1.5))
             .ps(2.5)
-            .pe(1.)
+            .pe(if d.pinned { 2. } else { 1. })
             .rounded(theme::size::RADIUS_ROW)
             .border_1()
             .border_color(transparent_black())
@@ -151,10 +172,11 @@ impl TabStrip {
                 d.bg(primary.opacity(0.15)).text_color(primary).border_color(primary)
             })
             .when(loading_bar, move |d| d.child(Self::spring_bar(id, primary)))
-            // Where a dragged tab would land: a line above this one, or below the last.
-            .when_some(mark, move |d, edge| d.child(Self::drop_line(edge, primary)))
+            // Where a dragged tab would land.
+            .when_some(mark, move |d, edge| d.child(Self::drop_line(edge, horizontal, primary)))
             .child(glyph)
             .child(div().flex_1().min_w_0().truncate().child(d.shown.clone()))
+            .children(pin_mark)
             .children(close);
         if cx.reduce_motion() {
             return fill.into_any_element();
@@ -209,11 +231,18 @@ impl TabStrip {
             // A tab takes the mouse from the strip behind it, but not the wheel: the list that scrolls is behind it
             // too, and with `occlude` the wheel never reached it (#17).
             .block_mouse_except_scroll()
-            // A row of the rail: as wide as it, a pixel of air above and below its fill.
-            .w_full()
-            .flex_none()
-            .h(TAB_HEIGHT)
-            .py(px(1.))
+            // Vertical mode: full-width row. Horizontal mode: compact pill with bounded width.
+            .map(|el| match self.layout {
+                StripLayout::Vertical => el.w_full().flex_none().h(TAB_HEIGHT).py(px(1.)),
+                StripLayout::Horizontal(_) => {
+                    let (min_w, max_w) = if d.pinned {
+                        (space(16.), space(36.))
+                    } else {
+                        (space(22.), space(48.))
+                    };
+                    el.min_w(min_w).max_w(max_w).flex_none().h(TAB_HEIGHT).px(px(1.))
+                }
+            })
             .child(self.tab_fill(seat, d, t, cx))
             // Hop mode (Alt+J): a tab is a target, and a hint on it shows it, as a press does.
             .map(|tab| crate::components::hop::mark(tab, || self.hop_mark(pane, d)))
@@ -372,7 +401,7 @@ impl TabStrip {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let count = pane.tabs.len();
-        let can_close = count > 1 || dual;
+        let pane_can_close = count > 1 || dual;
         pane.tabs
             .iter()
             .enumerate()
@@ -384,7 +413,7 @@ impl TabStrip {
                     mark: drop_marker(slot, pane.index, i, count),
                     selected: d.id == pane.active,
                     current: d.id == pane.active && pane.current,
-                    can_close,
+                    can_close: pane_can_close && !d.pinned,
                 };
                 self.tab(&seat, d, t, cx).into_any_element()
             })
@@ -415,12 +444,17 @@ impl TabStrip {
             let over = event.bounds.contains(&event.event.position);
             let new = if over {
                 let bounds: Vec<Bounds<Pixels>> = (0..count).filter_map(|i| drop_scroll.bounds_for_item(i)).collect();
-                // These are the tabs' bounds with the list at its top: the pointer's place is found there too.
-                let y = event.event.position.y - drop_scroll.offset().y;
-                Some(Slot {
-                    pane: index,
-                    index: slot_at(y, &bounds),
-                })
+                let at = match this.layout {
+                    StripLayout::Vertical => {
+                        let y = event.event.position.y - drop_scroll.offset().y;
+                        slot_at(y, &bounds)
+                    }
+                    StripLayout::Horizontal(_) => {
+                        let x = event.event.position.x - drop_scroll.offset().x;
+                        slot_at_x(x, &bounds, i18n::is_rtl())
+                    }
+                };
+                Some(Slot { pane: index, index: at })
             } else if this.slot.is_some_and(|s| s.pane == index) {
                 None
             } else {
@@ -434,6 +468,98 @@ impl TabStrip {
         .on_drop(cx.listener(move |this, dragged: &DraggedTab, _, cx| {
             this.drop_tab(index, count, dragged.id, cx);
         }))
+    }
+
+    /// A horizontal tab bar above one pane's files: horizontally scrollable tabs, a `+` button at the end, and
+    /// in dual-pane view the pane menu button.
+    pub(super) fn horizontal_bar(
+        &self,
+        pane: &PaneData,
+        dual: bool,
+        slot: Option<Slot>,
+        t: &Tokens,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let index = pane.index;
+        let count = pane.tabs.len();
+        let scroll = self.scrolls[index].clone();
+        let wheel_scroll = scroll.clone();
+        let list = Self::drag_gap(
+            row_start()
+                .id(SharedString::from(format!("tablist-{index}")))
+                .test_support()
+                .role(Role::TabList)
+                .aria_label(Self::list_label(index, dual))
+                .flex_1()
+                .min_w_0()
+                .h(TAB_HEIGHT)
+                .overflow_x_scroll()
+                .track_scroll(&scroll)
+                // Vertical wheel scrolls a horizontal tab strip smoothly.
+                .on_scroll(move |event: &ScrollEvent, window, _| {
+                    let delta = event.delta.pixel_delta(window.line_height());
+                    let step = if delta.x == px(0.) { delta.y } else { delta.x };
+                    if step != px(0.) {
+                        let mut offset = wheel_scroll.offset();
+                        let max = wheel_scroll.max_offset();
+                        offset.x = (offset.x + step).clamp(-max.x, px(0.));
+                        wheel_scroll.set_offset(offset);
+                    }
+                })
+                // Double-clicking empty space in the tab bar opens a new tab in this pane.
+                .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
+                    if event.click_count() == 2 {
+                        this.explorer.update(cx, |e, cx| {
+                            e.focus_pane(index, cx);
+                            e.new_tab(None, cx);
+                        });
+                    }
+                })),
+            index,
+            count,
+            &scroll,
+            cx,
+        )
+        .children(self.tabs_of(pane, dual, slot, t, cx));
+
+        let new_tab = Self::new_tab_button(index, cx);
+        let pane_button = dual.then(|| self.pane_menu_button(index, cx));
+
+        row_start()
+            .id(SharedString::from(format!("tab-bar-{index}")))
+            .w_full()
+            .flex_none()
+            .gap(space(0.5))
+            .px(space(2.))
+            .py(space(1.))
+            .border_b_1()
+            .border_color(t.stroke)
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_w_0()
+                    .when(crate::components::hop::active(), |wrap| {
+                        wrap.child(
+                            canvas(
+                                move |bounds, window, cx| {
+                                    crate::components::hop::clip_tabs(index as u64, bounds, window, cx);
+                                },
+                                |_, (), _, _| (),
+                            )
+                            .absolute()
+                            .inset_0(),
+                        )
+                    })
+                    .child(list),
+            )
+            .child(
+                row_start()
+                    .flex_none()
+                    .gap(space(0.5))
+                    .child(new_tab)
+                    .children(pane_button),
+            )
     }
 
     /// The + that makes a tab in a pane.

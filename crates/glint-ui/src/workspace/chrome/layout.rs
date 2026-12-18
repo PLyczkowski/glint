@@ -68,9 +68,13 @@ impl Workspace {
         // The search and closed-folder bars, then the compare bar, on top of everything else in the pane (each draws
         // nothing when it has nothing to say).
         // Over them all, the head: the folder's name and what is in it (nothing for This PC, the map, or a search).
+        let horizontal_tabs = state::settings(cx).sidebar.horizontal_tabs;
         let headed = shows_rows || matches!(shown_in(pane, cx), Some(Shown::Columns));
         let view = col()
             .size_full()
+            .when(horizontal_tabs, |view| {
+                view.child(div().flex_none().child(views.tabs.clone()))
+            })
             .when(headed, |view| view.child(div().flex_none().child(views.head.clone())))
             .child(div().flex_none().child(views.bars.clone()))
             .child(div().flex_none().child(views.compare.clone()))
@@ -121,13 +125,14 @@ impl Workspace {
         } else {
             0.
         };
+        let horizontal_tabs = state::settings(cx).sidebar.horizontal_tabs;
         let files = self.panes(window, preview_w, rtl, cx);
         let files = self.with_preview(files, window, rtl, cx);
         let sheet = Self::sheet(t, rtl, files, self.dock(cx));
         row_start()
             .relative()
             .size_full()
-            .child(self.rail())
+            .child(self.rail(horizontal_tabs))
             .child(sheet)
             .child(self.sidebar_handle(t, rtl, cx))
             // While the edge is held, a layer over the window takes the pointer.
@@ -217,9 +222,9 @@ impl Workspace {
         }
     }
 
-    /// The rail on the chrome, at the start edge (left in English, right in Arabic): the open tabs, then the
-    /// places under them.
-    fn rail(&self) -> impl IntoElement {
+    /// The rail on the chrome, at the start edge (left in English, right in Arabic): the open tabs (unless shown
+    /// horizontally above each pane), then the places under them.
+    fn rail(&self, horizontal_tabs: bool) -> impl IntoElement {
         col()
             .id("sidebar")
             .test_support()
@@ -227,7 +232,9 @@ impl Workspace {
             .h_full()
             .w(self.sidebar_width)
             .pb(RAIL_FOOT)
-            .child(div().flex_none().px(space(2.)).child(self.tabs.clone()))
+            .when(!horizontal_tabs, |rail| {
+                rail.child(div().flex_none().px(space(2.)).child(self.tabs.clone()))
+            })
             .child(div().flex_1().min_h_0().child(self.sidebar.clone()))
     }
 

@@ -137,6 +137,8 @@ struct PaneViews {
     bars: Entity<PaneBars>,
     /// The folder's name, large, with what is in it and a chip for each kind, at the top of the pane.
     head: Entity<PaneHead>,
+    /// This pane's horizontal tab bar (shown above the pane when Settings → Horizontal tabs is on).
+    tabs: Entity<TabStrip>,
     /// What the pane's views tell the window, dropped with them: closing dual view lets them all go.
     subscriptions: Vec<Subscription>,
 }
@@ -388,6 +390,7 @@ impl Workspace {
             compare: cx.new(|cx| CompareBar::new(pane, window, cx)),
             bars: cx.new(|cx| PaneBars::new(pane, window, cx)),
             head: cx.new(|cx| PaneHead::new(pane, window, cx)),
+            tabs: cx.new(|cx| TabStrip::for_pane(pane, window, cx)),
             subscriptions: Vec::new(),
         };
         // Where the pane draws an item, for what opens out of one (Quick Look).

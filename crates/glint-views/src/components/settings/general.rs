@@ -528,6 +528,18 @@ impl SettingsView {
                 t,
             )
             .into_any_element(),
+            widgets::switch_row(
+                "horizontal-tabs",
+                t!("Horizontal tabs"),
+                Some(t!(
+                    "Show each pane's open tabs in a bar above its files instead of in the sidebar"
+                )),
+                s.sidebar.horizontal_tabs,
+                false,
+                |on, _, cx| state::update(cx, |s| s.sidebar.horizontal_tabs = on),
+                t,
+            )
+            .into_any_element(),
         ]
     }
 
