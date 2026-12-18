@@ -470,8 +470,8 @@ impl TabStrip {
         }))
     }
 
-    /// A horizontal tab bar above one pane's files: horizontally scrollable tabs, a `+` button at the end, and
-    /// in dual-pane view the pane menu button.
+    /// A horizontal tab bar above one pane's files: horizontally scrollable tabs with a larger `+` button right
+    /// after the rightmost tab, empty double-click space to its right, and in dual-pane view the pane menu at the end.
     pub(super) fn horizontal_bar(
         &self,
         pane: &PaneData,
@@ -484,46 +484,77 @@ impl TabStrip {
         let count = pane.tabs.len();
         let scroll = self.scrolls[index].clone();
         let wheel_scroll = scroll.clone();
-        let list = Self::drag_gap(
+        let list = row_start()
+            .id(SharedString::from(format!("tablist-{index}")))
+            .test_support()
+            .role(Role::TabList)
+            .aria_label(Self::list_label(index, dual))
+            .min_w_0()
+            .h(TAB_HEIGHT)
+            .overflow_x_scroll()
+            .track_scroll(&scroll)
+            // Vertical wheel scrolls a horizontal tab strip smoothly.
+            .on_scroll(move |event: &ScrollEvent, window, _| {
+                let delta = event.delta.pixel_delta(window.line_height());
+                let step = if delta.x == px(0.) { delta.y } else { delta.x };
+                if step != px(0.) {
+                    let mut offset = wheel_scroll.offset();
+                    let max = wheel_scroll.max_offset();
+                    offset.x = (offset.x + step).clamp(-max.x, px(0.));
+                    wheel_scroll.set_offset(offset);
+                }
+            })
+            .children(self.tabs_of(pane, dual, slot, t, cx));
+
+        let new_tab = Self::horizontal_new_tab_button(index, cx);
+        let pane_button = dual.then(|| self.pane_menu_button(index, cx));
+        // Double-clicking empty space to the right of the `+` button opens a new tab in this pane.
+        let empty_space = div()
+            .id(SharedString::from(format!("tab-bar-empty-{index}")))
+            .flex_1()
+            .min_w_0()
+            .h(TAB_HEIGHT)
+            .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
+                if event.click_count() == 2 {
+                    this.explorer.update(cx, |e, cx| {
+                        e.focus_pane(index, cx);
+                        e.new_tab(None, cx);
+                    });
+                }
+            }));
+
+        let track = Self::drag_gap(
             row_start()
-                .id(SharedString::from(format!("tablist-{index}")))
-                .test_support()
-                .role(Role::TabList)
-                .aria_label(Self::list_label(index, dual))
+                .id(SharedString::from(format!("tab-bar-track-{index}")))
                 .flex_1()
                 .min_w_0()
-                .h(TAB_HEIGHT)
-                .overflow_x_scroll()
-                .track_scroll(&scroll)
-                // Vertical wheel scrolls a horizontal tab strip smoothly.
-                .on_scroll(move |event: &ScrollEvent, window, _| {
-                    let delta = event.delta.pixel_delta(window.line_height());
-                    let step = if delta.x == px(0.) { delta.y } else { delta.x };
-                    if step != px(0.) {
-                        let mut offset = wheel_scroll.offset();
-                        let max = wheel_scroll.max_offset();
-                        offset.x = (offset.x + step).clamp(-max.x, px(0.));
-                        wheel_scroll.set_offset(offset);
-                    }
-                })
-                // Double-clicking empty space in the tab bar opens a new tab in this pane.
-                .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
-                    if event.click_count() == 2 {
-                        this.explorer.update(cx, |e, cx| {
-                            e.focus_pane(index, cx);
-                            e.new_tab(None, cx);
-                        });
-                    }
-                })),
+                .items_center()
+                .gap(space(0.5))
+                .child(
+                    div()
+                        .relative()
+                        .min_w_0()
+                        .when(crate::components::hop::active(), |wrap| {
+                            wrap.child(
+                                canvas(
+                                    move |bounds, window, cx| {
+                                        crate::components::hop::clip_tabs(index as u64, bounds, window, cx);
+                                    },
+                                    |_, (), _, _| (),
+                                )
+                                .absolute()
+                                .inset_0(),
+                            )
+                        })
+                        .child(list),
+                )
+                .child(div().flex_none().child(new_tab))
+                .child(empty_space),
             index,
             count,
             &scroll,
             cx,
-        )
-        .children(self.tabs_of(pane, dual, slot, t, cx));
-
-        let new_tab = Self::new_tab_button(index, cx);
-        let pane_button = dual.then(|| self.pane_menu_button(index, cx));
+        );
 
         row_start()
             .id(SharedString::from(format!("tab-bar-{index}")))
@@ -535,32 +566,24 @@ impl TabStrip {
             .when(!t.aurora, |bar| bar.bg(t.chrome))
             .border_b_1()
             .border_color(t.stroke)
-            .child(
-                div()
-                    .relative()
-                    .flex_1()
-                    .min_w_0()
-                    .when(crate::components::hop::active(), |wrap| {
-                        wrap.child(
-                            canvas(
-                                move |bounds, window, cx| {
-                                    crate::components::hop::clip_tabs(index as u64, bounds, window, cx);
-                                },
-                                |_, (), _, _| (),
-                            )
-                            .absolute()
-                            .inset_0(),
-                        )
-                    })
-                    .child(list),
-            )
-            .child(
-                row_start()
-                    .flex_none()
-                    .gap(space(0.5))
-                    .child(new_tab)
-                    .children(pane_button),
-            )
+            .child(track)
+            .children(pane_button)
+    }
+
+    /// The `+` button beside the rightmost tab in a horizontal tab bar: matches tab height with a larger plus icon.
+    fn horizontal_new_tab_button(index: usize, cx: &mut Context<Self>) -> Button {
+        Button::new(SharedString::from(format!("new-tab-{index}")))
+            .ghost()
+            .small()
+            .icon(icon(IconName::Plus).size_4())
+            .accessibility_label(t!("New tab"))
+            .tooltip(keyed("New tab ({0})", &[&crate::actions::NewTab]))
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.explorer.update(cx, |e, cx| {
+                    e.focus_pane(index, cx);
+                    e.new_tab(None, cx);
+                });
+            }))
     }
 
     /// The + that makes a tab in a pane.

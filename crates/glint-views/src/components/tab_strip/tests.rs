@@ -888,8 +888,18 @@ fn horizontal_tab_bar_lays_tabs_out_side_by_side_and_hides_close_on_pinned(cx: &
     assert_eq!(names(&mut cx, 0), ["Pinned A", "This PC", "b"]);
     let b1 = bounds(&mut cx, "tab-2");
     let b2 = bounds(&mut cx, "tab-1");
+    let b3 = bounds(&mut cx, "tab-3");
+    let plus = bounds(&mut cx, "new-tab-0");
     assert!(b1.left() < b2.left(), "tabs sit side by side horizontally");
     assert_eq!(b1.top(), b2.top(), "tabs share the same row");
+    assert!(
+        plus.left() >= b3.right() && plus.left() - b3.right() < px(16.),
+        "new tab button sits immediately to the right of the rightmost tab: plus={plus:?} last={b3:?}"
+    );
+    assert!(
+        plus.size.height >= px(24.),
+        "horizontal new tab button is sized larger than xsmall: {plus:?}"
+    );
     assert!(
         snapshot(&mut cx, "Close Pinned A").is_none(),
         "pinned tab hides its close button"
