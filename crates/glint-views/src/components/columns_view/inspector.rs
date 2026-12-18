@@ -50,11 +50,16 @@ impl ColumnsView {
                 None => pill,
             }
         });
-        let picture = thumbnail::thumbnail_square(&look, kind_of(entry), THUMB, 56., false, cx);
+        let picture = if glint_model::file_types::is_shell_icon(entry) {
+            thumbnail::icon_square(&look, kind_of(entry), THUMB, 56., false, cx)
+        } else {
+            thumbnail::thumbnail_square(&look, kind_of(entry), THUMB, 56., false, cx)
+        };
+        let display = entry.display_name().to_owned();
         col()
             .id("columns-file")
             .role(Role::Group)
-            .aria_label(t!("{name}, details", name = entry.name.clone()))
+            .aria_label(t!("{name}, details", name = display.clone()))
             .test_support()
             .gap(space(1.))
             .p(space(3.))
@@ -64,7 +69,7 @@ impl ColumnsView {
                 div()
                     .id("columns-file-picture")
                     .role(Role::Image)
-                    .aria_label(entry.name.clone())
+                    .aria_label(display.clone())
                     .test_support()
                     .flex()
                     .justify_center()
@@ -77,7 +82,7 @@ impl ColumnsView {
                     .text_size(theme::size::SM)
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(t.foreground)
-                    .child(isolate(entry.name.clone())),
+                    .child(isolate(display)),
             )
             .child(
                 div()

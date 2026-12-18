@@ -2,7 +2,7 @@
 //! screen.
 
 use super::{FileList, Frame, InsideInfo, Track};
-use crate::components::file_grid::thumbnail::thumbnail_square;
+use crate::components::file_grid::thumbnail::{icon_square, thumbnail_square};
 use crate::components::menus::{on_disk, tooltip_under};
 use crate::components::row_facts::{Media, MediaCells, media_cells};
 use crate::dialogs::tags::{tag_color, tag_dots};
@@ -438,7 +438,7 @@ impl FileList {
         let mut line = div()
             .id(("file-row", i))
             .role(Role::ListBoxOption)
-            .aria_label(entry.name.clone())
+            .aria_label(entry.display_name().to_owned())
             .when(frame.a11y_active, |line| {
                 line.aria_description(describe_marked(
                     entry,
@@ -530,7 +530,13 @@ impl FileList {
         let kind = kind_of(entry);
         let renaming = frame.renaming.as_deref() == Some(entry.path.as_path());
         let mark = match self.look_of(frame, entry, cx) {
-            Some(look) => thumbnail_square(&look, kind, frame.box_px, frame.box_px, false, cx).into_any_element(),
+            Some(look) => {
+                if glint_model::file_types::is_shell_icon(entry) {
+                    icon_square(&look, kind, frame.box_px, frame.box_px, false, cx).into_any_element()
+                } else {
+                    thumbnail_square(&look, kind, frame.box_px, frame.box_px, false, cx).into_any_element()
+                }
+            }
             None => match entry
                 .dir
                 .then(|| self.explorer.read(cx).known_id_of(&entry.path))
@@ -550,7 +556,7 @@ impl FileList {
             None => mark,
         };
         // The name as drawn, which is also its tooltip's text (so one string serves both).
-        let name_text = isolate(entry.name.clone());
+        let name_text = isolate(entry.display_name().to_owned());
         let name_tip = name_text.clone();
         let mut name_cell = row_start()
             .id(("file-list-name", i))

@@ -844,16 +844,17 @@ impl FileList {
         self.dirty = true;
         self.marquee = None;
         self.autoscroll = None;
-        // The folder changed under this tab: what its thumbnails waited for is dropped, and the burst is
-        // timed from here.
+        // The folder changed under this tab: what its thumbnails and shell icons waited for is dropped, and the
+        // burst is timed from here.
         self.thumbs_shown.set(0);
-        if state::settings(cx).preview.list_thumbnails {
-            let lane = tab.to_string();
-            self.thumbs.update(cx, |thumbs, cx| {
-                thumbs.forget_lane(&lane, cx);
+        let lane = tab.to_string();
+        let time_thumbs = state::settings(cx).preview.list_thumbnails;
+        self.thumbs.update(cx, |thumbs, cx| {
+            thumbs.forget_lane(&lane, cx);
+            if time_thumbs {
                 thumbs.time(&lane, &place, cx);
-            });
-        }
+            }
+        });
         self.shown.place = place;
     }
 

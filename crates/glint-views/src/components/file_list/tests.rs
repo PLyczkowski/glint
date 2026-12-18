@@ -1774,6 +1774,39 @@ fn with_list_thumbnails_off_nothing_is_asked(cx: &mut TestAppContext) {
     assert!(!ui.frame_of().thumbnails);
 }
 
+#[gpui_kit::test]
+fn shortcuts_ask_for_shell_icons_even_with_list_thumbnails_off(cx: &mut TestAppContext) {
+    let _guard = testing::lock();
+    let disk = FakeDisk::new();
+    disk.folder(
+        "C:\\links",
+        vec![
+            file("C:\\links", "Google Drive.lnk", 400, 0),
+            file("C:\\links", "notes.txt", 100, 0),
+        ],
+    );
+    let pictures = Rc::new(Pictures::default());
+    let mut ui = open_setting(cx, &disk, "C:\\links", Some(Rc::new(pictures.clone())), false);
+    until(&mut ui, "shortcut icon asked", |_| !pictures.asked.borrow().is_empty());
+    let asked: Vec<String> = pictures.asked.borrow().iter().map(|a| a.path.clone()).collect();
+    assert_eq!(asked, ["C:\\links\\Google Drive.lnk"]);
+    testing::until(
+        &mut ui,
+        "shortcut icon arrives",
+        |ui| ui.visual.run_until_parked(),
+        |ui| {
+            let frame = ui.frame_of();
+            ui.list.read_with(&ui.visual, |list, cx| {
+                let entry = frame.rows.get(0).cloned();
+                matches!(
+                    entry.and_then(|entry| list.look_of(&frame, &entry, cx)),
+                    Some(thumbnail::Look::Picture(_))
+                )
+            })
+        },
+    );
+}
+
 fn started() -> Vec<(Vec<PathBuf>, Offer)> {
     pointer::STARTED.with(|started| std::mem::take(&mut *started.borrow_mut()))
 }

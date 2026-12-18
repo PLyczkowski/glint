@@ -9,7 +9,7 @@ use super::pointer::layout_rows;
 use super::{FileList, Frame};
 use crate::components::file_grid::thumbnail::{Look, Want};
 use crate::kit::prelude::*;
-use glint_model::file_types::is_picture_or_video;
+use glint_model::file_types::{is_picture_or_video, is_shell_icon};
 use std::hash::{Hash, Hasher};
 use std::ops::Range;
 
@@ -38,7 +38,7 @@ impl FileList {
         let wanted = |line: usize| {
             layout_rows::row_of_line(&frame.rows, line)
                 .and_then(|i| frame.rows.get(i))
-                .filter(|entry| frame.thumbnails && is_picture_or_video(entry))
+                .filter(|entry| is_shell_icon(entry) || (frame.thumbnails && is_picture_or_video(entry)))
         };
         for entry in (from..to).filter_map(wanted) {
             (&entry.path, entry.modified, entry.size).hash(&mut hasher);
@@ -57,9 +57,9 @@ impl FileList {
         release_images(window, self.thumbs.update(cx, |thumbs, _| thumbs.take_evicted()));
     }
 
-    /// What the icon cell of `entry` draws: its thumbnail or a stand-in, or None for the kind's icon.
+    /// What the icon cell of `entry` draws: its shell icon or thumbnail or stand-in, or None for the kind's icon.
     pub(super) fn look_of(&self, frame: &Frame, entry: &glint_model::entries::FileEntry, cx: &App) -> Option<Look> {
-        if !frame.thumbnails || !is_picture_or_video(entry) {
+        if !is_shell_icon(entry) && (!frame.thumbnails || !is_picture_or_video(entry)) {
             return None;
         }
         match self.thumbs.read(cx).look(entry, frame.box_px, frame.scale) {

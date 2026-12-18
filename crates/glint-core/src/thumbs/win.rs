@@ -5,12 +5,14 @@ use super::{Outcome, Pixels, from_smaller_size, straighten_alpha};
 use glint_model::num::{nearest_f32, saturating_u32};
 use glint_model::paths::into_text;
 use glint_win::CallError;
+use glint_win::icon::{Icon, SystemIconId, system_icon_bucket};
 use glint_win::pdf::PageRenderer;
 use glint_win::shell::{PictureKind, ShellItem, ThumbnailCache, associations};
 use std::cell::OnceCell;
+use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::path::Path;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
 use windows::Win32::Foundation::{E_FAIL, STG_E_FILENOTFOUND};
 use windows::Win32::System::Registry::KEY_QUERY_VALUE;
@@ -62,6 +64,18 @@ pub(crate) fn warm_up() {
 
 pub(crate) fn outcome(path: &Path, size: u32, lookup: bool) -> Outcome {
     let started = Instant::now();
+    // Shortcuts (.lnk, .url) and executables (.exe) have real Windows shell icons (resolving target folders,
+    // drives, apps, and shortcut arrow overlays). Resolve them via Windows' System Image List with process-wide
+    // deduplication by `(SystemIconId, size_bucket)` right in the fast lookup phase.
+    if is_shell_icon_path(path) {
+        return match cached_shell_icon(path, size) {
+            Some(pixels) => Outcome::Found {
+                pixels,
+                ms: nearest_f32(started.elapsed().as_secs_f64() * 1000.0),
+            },
+            None => Outcome::Nothing { lasting: true },
+        };
+    }
     // A type Windows has no thumbnail handler for, and Glint makes its own of: nothing is cached to
     // look up, so it's made with the rest, on the threads that make.
     if own_thumbnail(path) {
@@ -259,6 +273,69 @@ fn user_choice(ext: &str) -> Option<String> {
     // A `ProgID` names registry keys, which are text here.
     let text = into_text(key.get_hstring("ProgId").ok()?.to_os_string());
     (!text.is_empty()).then_some(text)
+}
+
+/// Maximum unique `(SystemIconId, bucket)` bitmaps kept in the deduplicated shell icon cache.
+const MAX_SYSTEM_ICONS: usize = 512;
+
+/// Whether `path` should resolve its real Windows shell icon via the deduplicated System Image List cache.
+fn is_shell_icon_path(path: &Path) -> bool {
+    path.extension().and_then(|e| e.to_str()).is_some_and(|ext| {
+        ext.eq_ignore_ascii_case("lnk") || ext.eq_ignore_ascii_case("url") || ext.eq_ignore_ascii_case("exe")
+    })
+}
+
+/// Resolves `path`'s Windows shell icon, deduplicated across all files and shortcuts that share the same System
+/// Image List slot and overlay (for example every folder shortcut shares one extracted bitmap).
+fn cached_shell_icon(path: &Path, size: u32) -> Option<Pixels> {
+    static CACHE: OnceLock<Mutex<HashMap<(SystemIconId, u32), Pixels>>> = OnceLock::new();
+    let id = SystemIconId::of_path(path)?;
+    let bucket = if size <= 48 {
+        system_icon_bucket(size)
+    } else {
+        size.clamp(49, 256)
+    };
+    let key = (id, bucket);
+    let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Ok(guard) = cache.lock()
+        && let Some(hit) = guard.get(&key)
+    {
+        return Some(hit.clone());
+    }
+    let pixels = extract_shell_icon(path, id, size)?;
+    if let Ok(mut guard) = cache.lock() {
+        if guard.len() >= MAX_SYSTEM_ICONS {
+            guard.clear();
+        }
+        guard.insert(key, pixels.clone());
+    }
+    Some(pixels)
+}
+
+/// Extracts straight-alpha BGRA pixels for `id` at `size`: System Image List up to 48 px (crisp native icons
+/// with overlay arrow, zero jumbo corner padding), or `IShellItemImageFactory` (`ICON_ONLY`) for larger grid tiles.
+fn extract_shell_icon(path: &Path, id: SystemIconId, size: u32) -> Option<Pixels> {
+    if size <= 48 {
+        let raw = Icon::from_system_list(id, size)?.pixels()?;
+        return Some(Pixels {
+            width: u32::try_from(raw.width).ok()?,
+            height: u32::try_from(raw.height).ok()?,
+            bgra: raw.bgra,
+        });
+    }
+    let edge = u16::try_from(size.min(256)).unwrap_or(256);
+    if let Ok(item) = ShellItem::from_path(path)
+        && let Ok(bitmap) = item.picture(edge, PictureKind::ICON_ONLY)
+        && let Ok(pixels) = finish(bitmap.pixels(MAX_SIDE), false)
+    {
+        return Some(pixels);
+    }
+    let raw = Icon::from_system_list(id, 48)?.pixels()?;
+    Some(Pixels {
+        width: u32::try_from(raw.width).ok()?,
+        height: u32::try_from(raw.height).ok()?,
+        bgra: raw.bgra,
+    })
 }
 
 /// Pixels read from a bitmap Windows gave, as straight-alpha BGRA (`opaque` when they're known to have no alpha).

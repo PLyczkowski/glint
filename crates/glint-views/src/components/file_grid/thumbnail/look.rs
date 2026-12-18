@@ -63,6 +63,16 @@ pub fn kind_icon_filled(kind: &Kind, icon_px: Pixels, cx: &App) -> Div {
 /// (with `bottom`) sitting on the bottom of its square as in File Explorer, so names line up under pictures of any
 /// shape.
 pub fn thumbnail_square(look: &Look, kind: &Kind, box_px: f32, icon_px: f32, bottom: bool, cx: &App) -> Div {
+    square_inner(look, kind, box_px, icon_px, bottom, true, cx)
+}
+
+/// Like [`thumbnail_square`], without rounded print framing or drop shadow: for transparent Windows shell icons
+/// (shortcuts and executables) whose own silhouette should float cleanly over the row or tile.
+pub fn icon_square(look: &Look, kind: &Kind, box_px: f32, icon_px: f32, bottom: bool, cx: &App) -> Div {
+    square_inner(look, kind, box_px, icon_px, bottom, false, cx)
+}
+
+fn square_inner(look: &Look, kind: &Kind, box_px: f32, icon_px: f32, bottom: bool, framed: bool, cx: &App) -> Div {
     let square = div()
         .relative()
         .flex_none()
@@ -85,8 +95,8 @@ pub fn thumbnail_square(look: &Look, kind: &Kind, box_px: f32, icon_px: f32, bot
                 square
             };
             // A tile's own picture is a small print: rounded, lifted off the sheet. A row's stays a plain square
-            // with its corners just taken off; a stand-in (a kind's icon as a picture) gets neither.
-            let print = !matches!(look, Look::StandIn(_));
+            // with its corners just taken off; a stand-in or transparent shell icon gets neither.
+            let print = framed && !matches!(look, Look::StandIn(_));
             let picture = img(drawn.image.clone())
                 .w(px(drawn.width))
                 .h(px(drawn.height))

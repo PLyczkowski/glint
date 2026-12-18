@@ -1,7 +1,7 @@
 //! One tile and one row of tiles: what the grid draws for the rows on screen. Everything a tile needs for a frame is
 //! gathered once in a [`Frame`] when the grid renders, so the list callback that draws the visible rows only reads it.
 
-use super::thumbnail::{Thumbnails, Want, thumbnail_square};
+use super::thumbnail::{Thumbnails, Want, icon_square, thumbnail_square};
 use crate::components::file_list::diff;
 use crate::components::menus::tooltip_under;
 use crate::components::row_facts::{Media, RowFacts, Want as FactsWant};
@@ -145,7 +145,7 @@ fn kind_and_size(entry: &FileEntry) -> String {
 
 /// The text of a tile's tooltip, built when it is asked for.
 fn tooltip_text(frame: &Frame, entry: &FileEntry) -> SharedString {
-    let mut lines = vec![entry.name.clone()];
+    let mut lines = vec![entry.display_name().to_owned()];
     if frame.place.located() && !frame.place.gallery() {
         let place = where_of(&frame.scope, entry);
         if !place.is_empty() {
@@ -385,7 +385,7 @@ fn tile(frame: &Rc<Frame>, i: usize, entry: &FileEntry, cx: &App) -> AnyElement 
     } else {
         faded
     };
-    let name = entry.name.clone();
+    let name = entry.display_name().to_owned();
     let aria = marked_name(&name, seen.as_ref(), comment);
     let wash = seen.as_ref().and_then(|seen| pill_wash(seen, cx));
     let renaming = frame.rename.as_ref().filter(|rename| rename.path == entry.path);
@@ -421,7 +421,7 @@ fn tile(frame: &Rc<Frame>, i: usize, entry: &FileEntry, cx: &App) -> AnyElement 
         crate::components::hop::Mark::new(
             crate::components::hop::Kind::Tile,
             frame.viewer.as_u64(),
-            entry.name.clone(),
+            entry.display_name().to_owned(),
             move |window, cx| {
                 on_down(&(i, crate::components::hop::click(Point::default())), window, cx);
                 // The pane is the keyboard's now; the item is the selection even if it was one of several.
@@ -469,6 +469,7 @@ fn picture_square(frame: &Frame, i: usize, entry: &FileEntry, thumb: f32, cx: &A
             .items_center()
             .justify_center()
             .child(crate::art::known_folder(known, px(icon_px), cx)),
+        None if glint_model::file_types::is_shell_icon(entry) => icon_square(&look, kind, thumb, icon_px, true, cx),
         None => thumbnail_square(&look, kind, thumb, icon_px, true, cx),
     };
     // How it differs from the other pane, over the thumbnail.

@@ -607,6 +607,12 @@ pub fn is_picture_or_video(entry: &FileEntry) -> bool {
     *group == G.images || *group == G.video
 }
 
+/// Shortcuts and executables whose real Windows shell icon identifies them better than a generic extension icon.
+#[must_use]
+pub fn is_shell_icon(entry: &FileEntry) -> bool {
+    !entry.dir && !crate::entries::is_archived(entry) && matches!(entry.ext(), "lnk" | "url" | "exe")
+}
+
 /// A video (by its type), whose tile can be scrubbed.
 #[must_use]
 pub fn is_video_entry(entry: &FileEntry) -> bool {

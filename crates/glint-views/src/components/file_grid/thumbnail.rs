@@ -28,7 +28,7 @@ mod lru;
 mod source;
 
 use look::ARRIVE;
-pub use look::{Drawn, Look, fit, kind_icon_filled, thumbnail_square};
+pub use look::{Drawn, Look, fit, icon_square, kind_icon_filled, thumbnail_square};
 pub(crate) use lru::Lru;
 #[cfg(test)]
 pub(crate) use source::Fut;

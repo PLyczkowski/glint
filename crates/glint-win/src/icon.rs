@@ -5,11 +5,16 @@ use crate::error::{CallError, Named};
 use crate::gdi::{Bitmap, Coverage, Pixels, Surface};
 use glint_num::size_u32;
 use std::ffi::{OsStr, c_void};
+use std::path::Path;
 use std::rc::Rc;
 use windows::Win32::Graphics::Gdi::CreateBitmap;
-use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_NORMAL;
+use windows::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_NORMAL, FILE_FLAGS_AND_ATTRIBUTES};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::UI::Shell::{SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON, SHGFI_USEFILEATTRIBUTES, SHGetFileInfoW};
+use windows::Win32::UI::Controls::{IImageList, ILD_TRANSPARENT};
+use windows::Win32::UI::Shell::{
+    SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON, SHGFI_OVERLAYINDEX, SHGFI_SYSICONINDEX, SHGFI_USEFILEATTRIBUTES,
+    SHGetFileInfoW, SHGetImageList, SHIL_EXTRALARGE, SHIL_LARGE, SHIL_SMALL,
+};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateIconIndirect, GetIconInfo, GetSystemMetrics, HICON, ICONINFO, IDI_APPLICATION, IMAGE_ICON, LR_DEFAULTCOLOR,
     LR_SHARED, LoadIconW, LoadImageW, SM_CXSMICON, SM_CYSMICON,
@@ -62,6 +67,80 @@ impl SharedIcon {
     /// The icon as windows-rs takes it.
     pub(crate) fn get(self) -> HICON {
         HICON(self.0 as *mut c_void)
+    }
+}
+
+/// An icon's slot in Windows' shared System Image List, together with its optional 1-based overlay image index
+/// (such as the shortcut arrow overlay).
+///
+/// Many files and shortcuts share the same slot (for example every folder shortcut returns the same yellow-folder
+/// slot + shortcut arrow), so callers can extract pixels once per `(SystemIconId, size_bucket)` and reuse them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct SystemIconId {
+    /// Zero-based index into Windows' System Image List.
+    pub index: i32,
+    /// One-based overlay image index (0 when there is no overlay).
+    pub overlay: u8,
+}
+
+impl SystemIconId {
+    /// Resolves the System Image List slot and overlay index for the file or shortcut at `path`.
+    /// `None` when Windows cannot read the item's shell icon index.
+    #[must_use]
+    pub fn of_path(path: &Path) -> Option<Self> {
+        let mut info = SHFILEINFOW::default();
+        // SAFETY: `path` lives in an `HSTRING` for the duration of the call and `info` is a local of the exact
+        // struct size passed. With `SHGFI_SYSICONINDEX`, Windows returns a handle to the shared system image list
+        // that the caller must not destroy (no `HICON` is allocated).
+        let found = unsafe {
+            SHGetFileInfoW(
+                &HSTRING::from(path.as_os_str()),
+                FILE_FLAGS_AND_ATTRIBUTES(0),
+                Some(&raw mut info),
+                size_u32::<SHFILEINFOW>(),
+                SHGFI_SYSICONINDEX | SHGFI_OVERLAYINDEX,
+            )
+        };
+        if found == 0 {
+            return None;
+        }
+        let raw = info.iIcon.cast_unsigned();
+        let index = (raw & 0x00FF_FFFF).cast_signed();
+        let overlay = u8::try_from((raw >> 24) & 0xFF).unwrap_or(0);
+        Some(Self { index, overlay })
+    }
+}
+
+/// Which System Image List size bucket best serves icons up to `size` pixels (16, 32, or 48).
+#[must_use]
+pub const fn system_icon_bucket(size: u32) -> u32 {
+    if size <= 16 {
+        SHIL_SMALL
+    } else if size <= 32 {
+        SHIL_LARGE
+    } else {
+        SHIL_EXTRALARGE
+    }
+}
+
+impl Icon {
+    /// Extracts the icon for `id` from Windows' System Image List at the size bucket matching `size` (up to 48 px),
+    /// compositing its overlay (such as the shortcut arrow) when present. `None` when Windows cannot provide it.
+    #[must_use]
+    pub fn from_system_list(id: SystemIconId, size: u32) -> Option<Self> {
+        let bucket = system_icon_bucket(size).cast_signed();
+        // SAFETY: `SHGetImageList` queries the shell's shared `IImageList` for a standard `SHIL_*` constant.
+        let list: IImageList = unsafe { SHGetImageList(bucket) }.ok()?;
+        // `INDEXTOOVERLAYMASK(overlay)` is `(overlay << 8)` in `commctrl.h`.
+        let flags = ILD_TRANSPARENT.0 | (u32::from(id.overlay) << 8);
+        // SAFETY: `list` is a live COM `IImageList`; `GetIcon` returns a newly created `HICON` that the caller owns
+        // and must destroy with `DestroyIcon` (handled by `Owned<HICON>`).
+        let icon = unsafe { list.GetIcon(id.index, flags) }.ok()?;
+        if icon.is_invalid() {
+            return None;
+        }
+        // SAFETY: `GetIcon` transferred ownership of `icon` to us and nothing else destroys it.
+        Some(Self(Rc::new(unsafe { Owned::new(icon) })))
     }
 }
 
@@ -221,6 +300,22 @@ mod tests {
         assert!(
             pixels.bgra.as_chunks::<4>().0.iter().any(|pixel| pixel[3] != 0),
             "it shows something"
+        );
+    }
+
+    #[test]
+    fn system_image_list_returns_reusable_icon_id_and_pixels() {
+        let _apartment = crate::com::Sta::enter().expect("STA apartment");
+        let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
+        let explorer = Path::new(&root).join("explorer.exe");
+        let id = SystemIconId::of_path(&explorer).expect("explorer.exe system icon id");
+        assert_eq!(SystemIconId::of_path(&explorer), Some(id), "stable icon index");
+        let icon = Icon::from_system_list(id, 32).expect("icon from system image list");
+        let pixels = icon.pixels().expect("icon pixels");
+        assert!(pixels.width == pixels.height && (16..=64).contains(&pixels.width));
+        assert!(
+            pixels.bgra.as_chunks::<4>().0.iter().any(|pixel| pixel[3] != 0),
+            "extracted icon is visible"
         );
     }
 }

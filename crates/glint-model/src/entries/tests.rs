@@ -96,6 +96,24 @@ fn natural_order_reads_digit_runs_as_numbers() {
 }
 
 #[test]
+fn display_name_hides_shortcut_extensions_and_keeps_others() {
+    assert_eq!(entry("Google Drive.lnk").display_name(), "Google Drive");
+    assert_eq!(entry("Paweł Łyczkowski.LNK").display_name(), "Paweł Łyczkowski");
+    assert_eq!(entry("Docs.url").display_name(), "Docs");
+    assert_eq!(entry(".lnk").display_name(), ".lnk");
+    assert_eq!(entry("folder.lnk/").display_name(), "folder.lnk");
+    assert_eq!(entry("notes.txt").display_name(), "notes.txt");
+    assert!(crate::file_types::is_shell_icon(&entry("App.lnk")));
+    assert!(crate::file_types::is_shell_icon(&entry("Tool.exe")));
+    assert!(crate::file_types::is_shell_icon(&entry("Site.url")));
+    assert!(!crate::file_types::is_shell_icon(&entry("folder.lnk/")));
+    assert!(!crate::file_types::is_shell_icon(&entry("notes.txt")));
+    let mut archived = entry("App.lnk");
+    archived.attrs |= attr::IN_ARCHIVE;
+    assert!(!crate::file_types::is_shell_icon(&archived));
+}
+
+#[test]
 fn natural_order_agrees_with_the_core_on_tricky_names() {
     let names = [
         "",

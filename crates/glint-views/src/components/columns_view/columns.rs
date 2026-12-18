@@ -48,7 +48,7 @@ impl ColumnsView {
                 .as_ref()
                 .is_some_and(|open| same_item(&entry.path, Path::new(&open.os_text())));
         let lit = self.drop_over == Some(DropOver::Row(which, index));
-        let name = entry.name.clone();
+        let name = entry.display_name().to_owned();
         let label = match which {
             Which::Parent => t!("{name}, in the folder above", name = name),
             Which::Next => t!("{name}, in the focused folder", name = name),
@@ -277,7 +277,7 @@ impl ColumnsView {
             Some(entry) if entry.dir => {
                 let count = self.next.raw.as_ref().map(|_| self.next.shown.len());
                 let failure = self.next.failure.clone();
-                let mut title = entry.name.clone();
+                let mut title = entry.display_name().to_owned();
                 if let Some(count) = count {
                     title = format!("{title} ({})", format_count(count));
                 }

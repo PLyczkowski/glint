@@ -165,6 +165,20 @@ impl FileEntry {
         self.lower.get(usize::from(self.ext_at)..).unwrap_or("")
     }
 
+    /// The name shown on screen: hides the `.lnk` or `.url` extension on shortcut files (matching Windows
+    /// Explorer, Directory Opus, and FilePilot) when there is a non-empty name before the dot.
+    #[must_use]
+    pub fn display_name(&self) -> &str {
+        if !self.dir
+            && matches!(self.ext(), "lnk" | "url")
+            && self.name.len() > 4
+            && let Some(stem) = self.name.get(..self.name.len() - 4)
+        {
+            return stem;
+        }
+        &self.name
+    }
+
     /// In the Recycle Bin: the path the item had, and gets back when it is restored.
     #[must_use]
     pub fn original_path(&self) -> Option<PathBuf> {
