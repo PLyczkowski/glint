@@ -304,6 +304,16 @@ fn clean_up_settings_that_do_not_read_fall_back_safely() {
 }
 
 #[test]
+fn new_tab_folder_omitted_when_empty_and_round_trips_when_set() {
+    assert!(!persisted_json(&AppState::default()).unwrap().contains("newTabFolder"));
+    let mut state = AppState::default();
+    state.settings.new_tab_folder = PathBuf::from(r"D:\Shortcuts");
+    let json = persisted_json(&state).unwrap();
+    assert!(json.contains(r#""newTabFolder":"D:\\Shortcuts""#), "{json}");
+    assert_eq!(load_persisted(&json), state);
+}
+
+#[test]
 fn history_moves_repeats_up_and_keeps_at_least_ten() {
     let mut s = AppState::default();
     let c = place("C:\\");

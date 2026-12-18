@@ -125,6 +125,8 @@ fn expected() -> AppState {
             exclusions: strings(&["node_modules", "target"]),
             max_history_items: 200,
             start_folder: StartFolder::Last,
+            // Newer than the file.
+            new_tab_folder: PathBuf::new(),
             show_hidden: true,
             // Newer than the file.
             hide_patterns: Vec::new(),

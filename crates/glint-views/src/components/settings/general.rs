@@ -386,14 +386,50 @@ impl SettingsView {
 
     /// How a folder is opened and listed, and the sidebar.
     fn browsing_rows(&self, s: &Settings, t: &theme::Tokens, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let mut rows = Self::start_rows(s, t, cx);
+        let mut rows = self.start_rows(s, t, cx);
         rows.extend(self.listing_rows(s, t));
         rows.extend(Self::sidebar_rows(s, t));
         rows
     }
 
     /// What Glint opens on.
-    fn start_rows(s: &Settings, t: &theme::Tokens, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    fn start_rows(&self, s: &Settings, t: &theme::Tokens, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the folder picker starts at the configured path as text"
+        )]
+        let start_pick = s.new_tab_folder.to_string_lossy().into_owned();
+        let mut new_tab_controls = vec![
+            div()
+                .w(space(56.))
+                .child(Input::new(&self.new_tab_folder).aria_label(t!("New tab folder")))
+                .into_any_element(),
+            widgets::button("new-tab-folder-browse", t!("Browse…"), Some(IconName::FolderOpen))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.browse(
+                        &t!("Folder for new tabs"),
+                        start_pick.clone(),
+                        window,
+                        cx,
+                        |s, picked| s.new_tab_folder = picked.into(),
+                    );
+                }))
+                .into_any_element(),
+        ];
+        if !s.new_tab_folder.as_os_str().is_empty() {
+            new_tab_controls.push(
+                Button::new("new-tab-folder-clear")
+                    .ghost()
+                    .small()
+                    .icon(IconName::X)
+                    .tooltip(t!("Use current folder"))
+                    .accessibility_label(t!("Clear new tab folder"))
+                    .on_click(|_, _, cx| {
+                        state::update(cx, |s| s.new_tab_folder = std::path::PathBuf::new());
+                    })
+                    .into_any_element(),
+            );
+        }
         vec![
             Self::flag(
                 "restore-tabs",
@@ -424,6 +460,15 @@ impl SettingsView {
                 t,
                 cx,
             ),
+            setting_row(
+                t!("New tab folder"),
+                Some(t!(
+                    "Folder opened by Ctrl+T or the + button (leave empty to open the current folder, or enter a place like This PC or Home)"
+                )),
+                new_tab_controls,
+                t,
+            )
+            .into_any_element(),
         ]
     }
 

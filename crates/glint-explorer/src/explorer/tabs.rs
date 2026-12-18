@@ -6,7 +6,7 @@
 use super::model::{ClosedTab, Explorer};
 use super::tab::Tab;
 use super::types::{ExplorerEvent, LaunchTarget, NavOptions, Pane, TabId, ViewMode};
-use glint_model::location::Location;
+use glint_model::location::{Location, Place};
 use gpui_kit::{Context, Task};
 use std::path::Path;
 use std::time::Instant;
@@ -171,10 +171,54 @@ impl Explorer {
         self.changed(cx);
     }
 
-    /// Ctrl+T: a new tab on the open folder (or `location`), shown at once.
+    /// The folder opened by `Ctrl+T` / `+` when no explicit location was given: the configured `new_tab_folder`
+    /// (supporting folder paths and special places like `"This PC"` or `"Home"`), or the current tab's folder.
+    fn new_tab_location(&self, cx: &gpui_kit::App) -> (Location, bool) {
+        let configured = super::model::Prefs::one(cx, |s| s.new_tab_folder.clone());
+        if configured.as_os_str().is_empty() {
+            return (self.current_location().clone(), false);
+        }
+        let location = match configured.to_str() {
+            Some(text) => {
+                let trimmed = text.trim();
+                if trimmed.is_empty() {
+                    return (self.current_location().clone(), false);
+                } else if trimmed.eq_ignore_ascii_case("this pc") {
+                    Location::Place(Place::ThisPc)
+                } else if trimmed.eq_ignore_ascii_case("recent") {
+                    Location::Place(Place::Recent)
+                } else if trimmed.eq_ignore_ascii_case("gallery") {
+                    Location::Place(Place::Gallery)
+                } else if trimmed.eq_ignore_ascii_case("recycle bin") {
+                    Location::Place(Place::RecycleBin)
+                } else if trimmed.eq_ignore_ascii_case("home") {
+                    self.home_folder()
+                } else {
+                    Location::from_path(trimmed)
+                }
+            }
+            None => Location::from_path(configured),
+        };
+        (location, true)
+    }
+
+    /// Ctrl+T: a new tab on `location`, else the configured new-tab folder (or the open folder), shown at once.
     pub fn new_tab(&mut self, location: Option<Location>, cx: &mut Context<Self>) {
-        let location = location.unwrap_or_else(|| self.current_location().clone());
-        let id = self.add_tab(location, self.active_pane, None, None, None);
+        let (location, custom) = match location {
+            Some(loc) => (loc, false),
+            None => self.new_tab_location(cx),
+        };
+        let view = if custom && super::model::Prefs::one(cx, |s| s.folder.per_folder_views) {
+            let active_view = self.active_tab().map_or(ViewMode::List, |t| t.view);
+            Some(if active_view == ViewMode::Grid {
+                ViewMode::List
+            } else {
+                active_view
+            })
+        } else {
+            None
+        };
+        let id = self.add_tab(location, self.active_pane, None, view, None);
         self.activate_tab(id, cx);
     }
 

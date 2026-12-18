@@ -163,6 +163,9 @@ pub struct Settings {
     // Files
     /// Where Glint opens when it has neither launch arguments nor tabs to restore, `Home` by default.
     pub start_folder: StartFolder,
+    /// Optional folder (or special place like `"This PC"` or `"Home"`) opened by a new tab (`Ctrl+T` / `+`).
+    /// Empty opens the current tab's folder. Not written while empty.
+    pub new_tab_folder: PathBuf,
     /// Whether the list shows items that Windows marks as hidden, off by default.
     pub show_hidden: bool,
     /// Wildcard patterns of file and folder names hidden from normal folder listings while `show_hidden` is off
@@ -431,6 +434,7 @@ impl Default for Settings {
             exclusions: default_exclusions(),
             max_history_items: 1000,
             start_folder: StartFolder::Home,
+            new_tab_folder: PathBuf::new(),
             show_hidden: false,
             hide_patterns: Vec::new(),
             folders_first: true,
@@ -516,7 +520,8 @@ impl Serialize for Settings {
                 + usize::from(!self.custom_commands.is_empty())
                 + usize::from(!self.hide_patterns.is_empty())
                 + usize::from(self.sidebar.horizontal_tabs)
-                + usize::from(self.color_scheme.is_some()),
+                + usize::from(self.color_scheme.is_some())
+                + usize::from(!self.new_tab_folder.as_os_str().is_empty()),
         )?;
         out.serialize_field("theme", &self.theme)?;
         out.serialize_field("backdrop", &self.backdrop)?;
@@ -584,6 +589,9 @@ impl Serialize for Settings {
         }
         if let Some(scheme) = &self.color_scheme {
             out.serialize_field("colorScheme", scheme)?;
+        }
+        if !self.new_tab_folder.as_os_str().is_empty() {
+            out.serialize_field("newTabFolder", &PathOut(&self.new_tab_folder))?;
         }
         out.end()
     }
@@ -667,4 +675,5 @@ lenient_deserialize!(Settings {
     "hidePatterns" => hide_patterns,
     "horizontalTabs" => sidebar.horizontal_tabs,
     "colorScheme" => color_scheme,
+    "newTabFolder" => new_tab_folder with path_json::deserialize,
 });

@@ -118,6 +118,7 @@ pub struct SettingsView {
     // opened later starts with what was last said).
     quick_taken: Option<String>,
     // What is typed.
+    pub(crate) new_tab_folder: Entity<InputState>,
     pub(crate) editor_path: Entity<InputState>,
     pub(crate) shortcut_box: Entity<InputState>,
     pub(crate) shortcut_error: Option<SharedString>,
@@ -223,6 +224,16 @@ impl SettingsView {
                     .placeholder(placeholder)
             })
         };
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the box shows the new-tab folder's path as text"
+        )]
+        let new_tab_folder = input(
+            window,
+            cx,
+            &settings.new_tab_folder.to_string_lossy(),
+            t!("Current folder"),
+        );
         #[expect(clippy::disallowed_methods, reason = "the box shows the editor's path as text")]
         let editor_path = input(
             window,
@@ -248,6 +259,13 @@ impl SettingsView {
         let mut subscriptions = vec![
             // What is typed goes to the settings as it is typed; a change from elsewhere (Reset, an import)
             // comes back into the boxes.
+            Self::bind(
+                &new_tab_folder,
+                |s| &s.new_tab_folder,
+                |s, v| s.new_tab_folder = v,
+                window,
+                cx,
+            ),
             Self::bind(&editor_path, |s| &s.editor_path, |s, v| s.editor_path = v, window, cx),
             cx.subscribe_in(
                 &shortcut_box,
@@ -300,6 +318,7 @@ impl SettingsView {
             marked_until: None,
             reveal_mark: false,
             quick_taken: cx.try_global::<QuickTaken>().and_then(|taken| taken.0.clone()),
+            new_tab_folder,
             editor_path,
             shortcut_box,
             shortcut_error: None,
@@ -340,6 +359,15 @@ impl SettingsView {
 
     /// Puts the settings' text back in the boxes when the settings changed from elsewhere.
     fn sync_inputs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the box shows the new-tab folder's path as text"
+        )]
+        let new_tab = state::settings(cx).new_tab_folder.to_string_lossy().into_owned();
+        if self.new_tab_folder.read(cx).value().as_ref() != new_tab.as_str() {
+            self.new_tab_folder
+                .update(cx, |input, cx| input.set_value(new_tab, window, cx));
+        }
         #[expect(clippy::disallowed_methods, reason = "the box shows the editor's path as text")]
         let now = state::settings(cx).editor_path.to_string_lossy().into_owned();
         if self.editor_path.read(cx).value().as_ref() != now.as_str() {

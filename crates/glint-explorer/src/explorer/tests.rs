@@ -2407,3 +2407,25 @@ fn open_in_other_pane_respects_pinned_tab_without_stealing_focus(cx: &mut TestAp
         Some("C:\\c".to_string())
     );
 }
+
+#[gpui_kit::test]
+fn new_tab_uses_configured_new_tab_folder_or_falls_back_to_current(cx: &mut TestAppContext) {
+    let _guard = testing::lock();
+    let h = harness(cx);
+    standard_disk(&h.disk);
+    assert!(h.go(cx, "C:\\a"));
+    // Empty setting: new tab duplicates the active tab's folder.
+    h.run(cx, |e, cx| e.new_tab(None, cx));
+    assert_eq!(h.tab_paths(cx, 0), ["C:\\a", "C:\\a"]);
+    // Configured folder path: new tab opens that folder instead.
+    cx.update(|cx| crate::state::update(cx, |s| s.new_tab_folder = PathBuf::from("C:\\c")));
+    h.run(cx, |e, cx| e.new_tab(None, cx));
+    assert_eq!(h.tab_paths(cx, 0), ["C:\\a", "C:\\a", "C:\\c"]);
+    // Configured special place ("This PC") works too.
+    cx.update(|cx| crate::state::update(cx, |s| s.new_tab_folder = PathBuf::from("This PC")));
+    h.run(cx, |e, cx| e.new_tab(None, cx));
+    assert_eq!(h.tab_paths(cx, 0), ["C:\\a", "C:\\a", "C:\\c", ""]);
+    // Explicit location still overrides the setting.
+    h.run(cx, |e, cx| e.new_tab(Some(Location::from_path("C:\\b")), cx));
+    assert_eq!(h.tab_paths(cx, 0), ["C:\\a", "C:\\a", "C:\\c", "", "C:\\b"]);
+}

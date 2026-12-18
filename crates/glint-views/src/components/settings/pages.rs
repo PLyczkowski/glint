@@ -238,6 +238,11 @@ pub const SEARCH: &[Entry] = &[
     ),
     entry(
         Page::Files,
+        glint_model::english!("New tab folder"),
+        "new tab default folder path ctrl+t plus button custom start",
+    ),
+    entry(
+        Page::Files,
         glint_model::english!("Show hidden items"),
         "hidden files system files dotfiles",
     ),
