@@ -530,6 +530,7 @@ impl Explorer {
             left,
             visible,
         } = arrival;
+        let left_another = left.is_some();
         let check_restored = restored_run.is_some() && rerun.is_none();
         let restore = options.restore.as_deref();
         self.update_tab(id, |tab| {
@@ -582,7 +583,7 @@ impl Explorer {
         self.update_tab(id, |t| t.kind = kind);
         self.resolve_view(id, cx);
         if !same {
-            self.apply_wanted_view(id, kind, cx);
+            self.apply_wanted_view(id, kind, left_another, cx);
         }
         self.rebuild_rows(id, cx);
         cx.emit(ExplorerEvent::ListingChanged { tab: id, same });
@@ -634,8 +635,9 @@ impl Explorer {
         }
     }
 
-    /// A folder whose own view is a grid or a list opens as it.
-    fn apply_wanted_view(&mut self, id: TabId, kind: FolderKind, cx: &mut Context<Self>) {
+    /// A folder whose own view is a grid or a list opens as it; with per-folder views on, navigating from a grid
+    /// folder into an unsaved folder falls back to a list (initial tab restore keeps the session's view).
+    fn apply_wanted_view(&mut self, id: TabId, kind: FolderKind, left_another: bool, cx: &mut Context<Self>) {
         let per_folder = super::model::Prefs::one(cx, |s| s.folder.per_folder_views);
         let Some(tab) = self.tabs.get(&id) else {
             return;
@@ -646,7 +648,13 @@ impl Explorer {
         let by_place = (per_folder && matches!(kind, FolderKind::Recent | FolderKind::Gallery | FolderKind::Downloads))
             .then(|| kind.def().view)
             .flatten();
-        if let Some(wanted) = own.or(by_place)
+        let fallback = (left_another
+            && per_folder
+            && tab.find.is_none()
+            && !tab.location.is_this_pc()
+            && tab.view == super::types::ViewMode::Grid)
+            .then_some(super::types::ViewMode::List);
+        if let Some(wanted) = own.or(by_place).or(fallback)
             && wanted != tab.view
         {
             self.update_tab(id, |t| t.view = wanted);

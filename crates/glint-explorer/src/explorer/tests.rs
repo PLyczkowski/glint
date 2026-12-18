@@ -2241,3 +2241,29 @@ fn a_big_listing_is_let_go_of_a_moment_later_and_a_small_one_at_once(cx: &mut Te
     cx.run_until_parked();
     assert_eq!(Arc::strong_count(&big), 1);
 }
+
+#[gpui_kit::test]
+fn per_folder_view_remembers_grid_after_closing_tab_and_falls_back_to_list_for_unsaved(cx: &mut TestAppContext) {
+    let _guard = testing::lock();
+    let h = harness(cx);
+    standard_disk(&h.disk);
+    assert!(h.go(cx, "C:\\a"));
+    h.run(cx, |e, cx| e.set_view(ViewMode::Grid, None, cx));
+    // Saved in per-folder memory.
+    h.read(cx, |e| {
+        assert_eq!(
+            e.memory().folder_view(&Location::parse("C:\\a")).and_then(|v| v.view),
+            Some(ViewMode::Grid)
+        );
+    });
+    // Navigating to an unsaved folder reverts from Grid to List.
+    assert!(h.go(cx, "C:\\b"));
+    h.read(cx, |e| assert_eq!(e.active_tab().expect("a tab").view, ViewMode::List));
+    // Opening a new tab on C:\a, closing the old one, and revisiting C:\a restores Grid.
+    h.run(cx, |e, cx| e.new_tab(Some(Location::from_path("C:\\a")), cx));
+    h.read(cx, |e| assert_eq!(e.active_tab().expect("a tab").view, ViewMode::Grid));
+    let grid_tab = h.read(cx, Explorer::active_tab_id);
+    h.run(cx, |e, cx| e.close_tab(Some(grid_tab), cx));
+    assert!(h.go(cx, "C:\\a"));
+    h.read(cx, |e| assert_eq!(e.active_tab().expect("a tab").view, ViewMode::Grid));
+}

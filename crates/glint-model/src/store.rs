@@ -42,7 +42,7 @@ pub use settings::{
 pub const PERSIST_VERSION: i64 = 0;
 
 /// The most folders whose own views are kept.
-pub const MAX_FOLDER_VIEWS: usize = 500;
+pub const MAX_FOLDER_VIEWS: usize = 1000;
 
 /// The most folders whose visits are kept.
 pub const MAX_VISITS: usize = 300;

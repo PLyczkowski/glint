@@ -537,13 +537,31 @@ impl Explorer {
         self.changed(cx);
     }
 
-    /// Shows a tab's items (the active tab's by default) as a list, or as a grid.
+    /// Shows a tab's items (the active tab's by default) as a list, or as a grid. With Settings → "Each folder keeps
+    /// its own view", the folder remembers its list/grid/columns mode for future opens.
     pub fn set_view(&mut self, view: ViewMode, tab: Option<TabId>, cx: &mut Context<Self>) {
         let id = tab.unwrap_or_else(|| self.active_tab_id());
         if self.tabs.get(&id).is_none_or(|t| t.view == view) {
             return;
         }
         self.update_tab(id, |t| t.view = view);
+        let prefs = Prefs::read(cx);
+        let save_for = self
+            .tabs
+            .get(&id)
+            .filter(|t| prefs.list.per_folder_views && t.find.is_none() && !t.location.is_this_pc())
+            .map(|t| t.location.clone());
+        if let Some(location) = save_for {
+            self.memory.set_folder_view(
+                &location,
+                Some(FolderViewPatch {
+                    view: Some(view),
+                    ..Default::default()
+                }),
+                now_ms(),
+            );
+            cx.emit(ExplorerEvent::MemoryChanged);
+        }
         // Only the list has group headers: the rows change with the view.
         self.rebuild_rows(id, cx);
         cx.emit(ExplorerEvent::ViewChanged(id));
