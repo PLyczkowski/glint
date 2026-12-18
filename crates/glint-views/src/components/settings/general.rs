@@ -239,6 +239,10 @@ impl SettingsView {
 
     fn appearance(s: &Settings, t: &theme::Tokens, cx: &mut Context<Self>) -> AnyElement {
         let mica_missing = s.backdrop == Backdrop::Mica && !theme::backdrop_on(cx);
+        let mut scheme_options: Vec<(Option<String>, SharedString)> = vec![(None, t!("Default"))];
+        for (id, name) in theme::available_schemes(cx) {
+            scheme_options.push((Some(id), SharedString::from(name)));
+        }
         let rows = vec![
             Self::choice(
                 named("theme", t!("Theme"), None),
@@ -249,6 +253,20 @@ impl SettingsView {
                     (Theme::System, t!("System")),
                 ],
                 |s, v| s.theme = v,
+                t,
+                cx,
+            ),
+            Self::choice(
+                named(
+                    "color-scheme",
+                    t!("Color scheme"),
+                    Some(t!(
+                        "Built-in palettes or custom JSON themes placed in Glint's themes folder"
+                    )),
+                ),
+                &s.color_scheme,
+                scheme_options,
+                |s, v| s.color_scheme = v,
                 t,
                 cx,
             ),

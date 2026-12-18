@@ -202,6 +202,11 @@ pub const SEARCH: &[Entry] = &[
     ),
     entry(
         Page::Appearance,
+        glint_model::english!("Color scheme"),
+        "theme preset palette filepilot eridanus custom json colors",
+    ),
+    entry(
+        Page::Appearance,
         glint_model::english!("Backdrop"),
         "mica transparency glass solid window",
     ),

@@ -532,6 +532,7 @@ impl TabStrip {
             .gap(space(0.5))
             .px(space(2.))
             .py(space(1.))
+            .when(!t.aurora, |bar| bar.bg(t.chrome))
             .border_b_1()
             .border_color(t.stroke)
             .child(

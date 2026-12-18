@@ -330,9 +330,9 @@ impl Paint {
         // The outline: strong on the folder files would go into and where the keyboard is when the selection doesn't
         // say (an item that isn't selected, or one of several); soft round everything selected.
         let border = if dropping || (shown_focus && (!selected || frame.selection.len() > 1)) {
-            t.primary.opacity(0.85)
+            if t.aurora { t.primary.opacity(0.85) } else { t.ring }
         } else if selected && !frame.inactive {
-            t.primary.opacity(0.38)
+            if t.aurora { t.primary.opacity(0.38) } else { t.ring }
         } else {
             hsla(0., 0., 0., 0.)
         };

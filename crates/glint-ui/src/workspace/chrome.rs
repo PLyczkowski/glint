@@ -60,6 +60,9 @@ impl Workspace {
     fn light(&mut self, window: &Window, cx: &App) -> impl IntoElement {
         use gpui_kit::{Animation, AnimationExt as _};
         crate::art::set_scale(window.scale_factor());
+        if !theme::tokens(cx).aurora {
+            return div().into_any_element();
+        }
         let (dark, rtl) = (theme::tokens(cx).dark, crate::i18n::is_rtl());
         let hue = self.place_tone(cx).h;
         match self.light.hue {
