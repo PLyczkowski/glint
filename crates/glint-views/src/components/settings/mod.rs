@@ -122,6 +122,7 @@ pub struct SettingsView {
     pub(crate) shortcut_box: Entity<InputState>,
     pub(crate) shortcut_error: Option<SharedString>,
     // The parts that talk to the PC.
+    pub(crate) hide_patterns: Entity<pattern::PatternEditor>,
     pub(crate) find_exclusions: Entity<pattern::PatternEditor>,
     pub(crate) exclusions: Entity<pattern::PatternEditor>,
     pub(crate) quick_renames: Entity<pattern::PatternEditor>,
@@ -232,6 +233,14 @@ impl SettingsView {
         let shortcut_box = input(window, cx, "", t!("Another shortcut, e.g. Ctrl+Alt+K"));
         let search = input(window, cx, "", t!("Search settings"));
 
+        let hide_patterns = cx.new(|cx| {
+            pattern::PatternEditor::new(
+                pattern::Which::HidePatterns,
+                t!("Add a pattern, e.g. *.import or desktop.ini"),
+                window,
+                cx,
+            )
+        });
         let (find_exclusions, exclusions) = Self::pattern_editors(window, cx);
         let (quick_renames, quick_folders) = Self::quick_editors(window, cx);
         let (instant, tools, integration, about) = Self::panels(&backend, store, window, cx);
@@ -294,6 +303,7 @@ impl SettingsView {
             editor_path,
             shortcut_box,
             shortcut_error: None,
+            hide_patterns,
             find_exclusions,
             exclusions,
             quick_renames,

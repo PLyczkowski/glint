@@ -9,6 +9,8 @@ use glint_model::store::Settings;
 /// Which list of the settings an editor edits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Which {
+    /// Glob patterns of names hidden from normal folder listings (`hidePatterns`).
+    HidePatterns,
     /// Folders and patterns name searches skip (`findExclusions`).
     FindExclusions,
     /// Glob patterns text searches skip (`exclusions`).
@@ -22,6 +24,7 @@ pub enum Which {
 impl Which {
     fn list(self, settings: &Settings) -> &Vec<String> {
         match self {
+            Which::HidePatterns => &settings.hide_patterns,
             Which::FindExclusions => &settings.find_exclusions,
             Which::TextExclusions => &settings.exclusions,
             Which::QuickRenames => &settings.quick_renames,
@@ -31,6 +34,7 @@ impl Which {
 
     fn list_mut(self, settings: &mut Settings) -> &mut Vec<String> {
         match self {
+            Which::HidePatterns => &mut settings.hide_patterns,
             Which::FindExclusions => &mut settings.find_exclusions,
             Which::TextExclusions => &mut settings.exclusions,
             Which::QuickRenames => &mut settings.quick_renames,
@@ -40,6 +44,7 @@ impl Which {
 
     fn slot(self) -> &'static str {
         match self {
+            Which::HidePatterns => "hide-patterns",
             Which::FindExclusions => "find-exclusions",
             Which::TextExclusions => "exclusions",
             Which::QuickRenames => "quick-renames",
@@ -50,6 +55,7 @@ impl Which {
     /// What the text box is called.
     fn add_label(self) -> SharedString {
         match self {
+            Which::HidePatterns => t!("Add a hide pattern"),
             Which::FindExclusions => t!("Add a folder or pattern"),
             Which::TextExclusions => t!("Add a pattern"),
             Which::QuickRenames => t!("Add a quick rename"),
@@ -60,6 +66,7 @@ impl Which {
     /// What the list of chips is called.
     fn list_label(self) -> SharedString {
         match self {
+            Which::HidePatterns => t!("Hidden by pattern"),
             Which::FindExclusions => t!("Skipped by name searches"),
             Which::TextExclusions => t!("Skipped by text searches"),
             Which::QuickRenames => t!("Quick renames"),
@@ -70,6 +77,7 @@ impl Which {
     /// What the list says when it's empty.
     fn empty(self) -> SharedString {
         match self {
+            Which::HidePatterns => t!("Nothing is hidden by pattern."),
             Which::FindExclusions | Which::TextExclusions => t!("Nothing is excluded."),
             Which::QuickRenames => t!("None: the item menu has no Rename as."),
             Which::QuickFolders => t!("None: New has no quick folders."),
@@ -79,6 +87,7 @@ impl Which {
     /// What the cross on `name`'s chip is called.
     fn remove_label(self, name: &str) -> SharedString {
         match self {
+            Which::HidePatterns => t!("Stop hiding {name}", name = name),
             Which::FindExclusions | Which::TextExclusions => t!("Stop excluding {name}", name = name),
             Which::QuickRenames | Which::QuickFolders => t!("Remove {name}", name = name),
         }

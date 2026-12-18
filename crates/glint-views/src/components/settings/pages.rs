@@ -238,6 +238,11 @@ pub const SEARCH: &[Entry] = &[
     ),
     entry(
         Page::Files,
+        glint_model::english!("Hide matching items"),
+        "hide filter patterns ignore clutter import desktop.ini thumbs.db",
+    ),
+    entry(
+        Page::Files,
         glint_model::english!("Folders first"),
         "sort order folders on top",
     ),

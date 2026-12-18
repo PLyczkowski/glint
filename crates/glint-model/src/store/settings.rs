@@ -162,6 +162,9 @@ pub struct Settings {
     pub start_folder: StartFolder,
     /// Whether the list shows items that Windows marks as hidden, off by default.
     pub show_hidden: bool,
+    /// Wildcard patterns of file and folder names hidden from normal folder listings while `show_hidden` is off
+    /// (for example `*.import` or `desktop.ini`). Not written while empty.
+    pub hide_patterns: Vec<String>,
     /// Whether folders sort before files whatever the sort key, on by default.
     pub folders_first: bool,
     /// Group by in the list: headers over each kind, date, size, type or label.
@@ -422,6 +425,7 @@ impl Default for Settings {
             max_history_items: 1000,
             start_folder: StartFolder::Home,
             show_hidden: false,
+            hide_patterns: Vec::new(),
             folders_first: true,
             group_by: GroupBy::None,
             list_columns: vec![ColumnId::Modified, ColumnId::Type, ColumnId::Size],
@@ -501,7 +505,8 @@ impl Serialize for Settings {
         let mut out = serializer.serialize_struct(
             "Settings",
             52 + usize::from(self.cleanup != CleanupSettings::default())
-                + usize::from(!self.custom_commands.is_empty()),
+                + usize::from(!self.custom_commands.is_empty())
+                + usize::from(!self.hide_patterns.is_empty())
         )?;
         out.serialize_field("theme", &self.theme)?;
         out.serialize_field("backdrop", &self.backdrop)?;
@@ -560,6 +565,9 @@ impl Serialize for Settings {
         out.serialize_field("previewLabelsOpen", &self.strip.labels_open)?;
         if !self.custom_commands.is_empty() {
             out.serialize_field("customCommands", &self.custom_commands)?;
+        }
+        if !self.hide_patterns.is_empty() {
+            out.serialize_field("hidePatterns", &self.hide_patterns)?;
         }
         out.end()
     }
@@ -640,4 +648,5 @@ lenient_deserialize!(Settings {
     "previewDetailsOpen" => strip.details_open,
     "previewLabelsOpen" => strip.labels_open,
     "customCommands" => custom_commands with read_commands,
+    "hidePatterns" => hide_patterns,
 });

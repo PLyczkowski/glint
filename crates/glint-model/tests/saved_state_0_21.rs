@@ -124,6 +124,8 @@ fn expected() -> AppState {
             max_history_items: 200,
             start_folder: StartFolder::Last,
             show_hidden: true,
+            // Newer than the file.
+            hide_patterns: Vec::new(),
             folders_first: false,
             group_by: GroupBy::Kind,
             list_columns: vec![ColumnId::Size, ColumnId::Modified, ColumnId::Label],

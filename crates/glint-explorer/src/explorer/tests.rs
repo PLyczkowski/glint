@@ -2267,3 +2267,27 @@ fn per_folder_view_remembers_grid_after_closing_tab_and_falls_back_to_list_for_u
     assert!(h.go(cx, "C:\\a"));
     h.read(cx, |e| assert_eq!(e.active_tab().expect("a tab").view, ViewMode::Grid));
 }
+
+#[gpui_kit::test]
+fn hide_patterns_hide_matching_entries_until_show_hidden_is_on(cx: &mut TestAppContext) {
+    let _guard = testing::lock();
+    let h = harness(cx);
+    h.disk.folder(
+        "C:\\godot",
+        vec![
+            file("C:\\godot", "sprite.png", 10, 1),
+            file("C:\\godot", "sprite.png.import", 5, 1),
+            file("C:\\godot", "desktop.ini", 3, 1),
+        ],
+    );
+    cx.update(|cx| {
+        crate::state::update(cx, |s| {
+            s.hide_patterns = vec!["*.import".into(), "desktop.ini".into()];
+        });
+    });
+    assert!(h.go(cx, "C:\\godot"));
+    assert_eq!(h.names(cx), ["sprite.png"]);
+    cx.update(|cx| crate::state::update(cx, |s| s.show_hidden = true));
+    cx.run_until_parked();
+    assert_eq!(h.names(cx), ["desktop.ini", "sprite.png", "sprite.png.import"]);
+}

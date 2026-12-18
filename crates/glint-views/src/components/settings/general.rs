@@ -360,16 +360,16 @@ impl SettingsView {
     }
 
     fn files(&self, s: &Settings, t: &theme::Tokens, cx: &mut Context<Self>) -> AnyElement {
-        let mut rows = Self::browsing_rows(s, t, cx);
+        let mut rows = self.browsing_rows(s, t, cx);
         rows.extend(Self::gallery_folders(s, t, cx));
         rows.extend(self.copying_rows(s, t, cx));
         widgets::section("files", t!("Files"), None, rows, t)
     }
 
     /// How a folder is opened and listed, and the sidebar.
-    fn browsing_rows(s: &Settings, t: &theme::Tokens, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    fn browsing_rows(&self, s: &Settings, t: &theme::Tokens, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let mut rows = Self::start_rows(s, t, cx);
-        rows.extend(Self::listing_rows(s, t));
+        rows.extend(self.listing_rows(s, t));
         rows.extend(Self::sidebar_rows(s, t));
         rows
     }
@@ -410,16 +410,48 @@ impl SettingsView {
     }
 
     /// How a folder is listed.
-    fn listing_rows(s: &Settings, t: &theme::Tokens) -> Vec<AnyElement> {
+    fn listing_rows(&self, s: &Settings, t: &theme::Tokens) -> Vec<AnyElement> {
         vec![
             Self::flag(
                 "show-hidden",
                 t!("Show hidden items"),
-                Some(t!("Files and folders Windows marks as hidden · Ctrl+H")),
+                Some(t!(
+                    "Windows hidden items and items matching your hide patterns · Ctrl+H"
+                )),
                 s.show_hidden,
                 |s, v| s.show_hidden = v,
                 t,
             ),
+            {
+                let hide_label = t!("Hide matching items");
+                widgets::with_mark(
+                    col()
+                        .id("hide-patterns-row")
+                        .role(Role::Group)
+                        .aria_label(hide_label.clone())
+                        .test_support()
+                        .relative()
+                        .gap(space(2.))
+                        .p(space(4.))
+                        .child(
+                            col()
+                                .gap(space(0.5))
+                                .child(div().text_size(theme::size::SM).child(hide_label.clone()))
+                                .child(
+                                    div()
+                                        .text_size(theme::size::XS)
+                                        .text_color(t.muted_foreground)
+                                        .child(t!(
+                                            "Names and wildcards hidden in folder listings until Show hidden items (Ctrl+H) is turned on"
+                                        )),
+                                ),
+                        )
+                        .child(self.hide_patterns.clone()),
+                    &hide_label,
+                    t,
+                )
+                .into_any_element()
+            },
             Self::flag(
                 "folders-first",
                 t!("Folders first"),

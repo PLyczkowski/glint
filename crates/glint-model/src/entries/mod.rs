@@ -83,6 +83,48 @@ pub struct MediaFacts {
 /// `FileEntry::ext_at` of an entry with no extension.
 pub const NO_EXT: u16 = u16::MAX;
 
+/// Whether a lowercased entry name matches a lowercased wildcard pattern (`*` matches any sequence of
+/// characters, `?` matches any single character).
+#[must_use]
+pub fn matches_hide_pattern(lower_name: &str, lower_pattern: &str) -> bool {
+    if lower_pattern.is_empty() {
+        return false;
+    }
+    if !lower_pattern.contains(['*', '?']) {
+        return lower_name == lower_pattern;
+    }
+    let pat: Vec<char> = lower_pattern.chars().collect();
+    let txt: Vec<char> = lower_name.chars().collect();
+    let (mut pat_idx, mut txt_idx) = (0usize, 0usize);
+    let (mut star_pat, mut star_txt) = (None, 0usize);
+    while txt_idx < txt.len() {
+        if pat_idx < pat.len() && (pat[pat_idx] == '?' || pat[pat_idx] == txt[txt_idx]) {
+            pat_idx += 1;
+            txt_idx += 1;
+        } else if pat_idx < pat.len() && pat[pat_idx] == '*' {
+            star_pat = Some(pat_idx);
+            pat_idx += 1;
+            star_txt = txt_idx;
+        } else if let Some(sp) = star_pat {
+            pat_idx = sp + 1;
+            star_txt += 1;
+            txt_idx = star_txt;
+        } else {
+            return false;
+        }
+    }
+    while pat_idx < pat.len() && pat[pat_idx] == '*' {
+        pat_idx += 1;
+    }
+    pat_idx == pat.len()
+}
+
+/// Whether a lowercased entry name matches any lowercased hide pattern.
+#[must_use]
+pub fn matches_any_hide_pattern(lower_name: &str, lower_patterns: &[String]) -> bool {
+    !lower_patterns.is_empty() && lower_patterns.iter().any(|p| matches_hide_pattern(lower_name, p))
+}
+
 /// Where the extension of a lowercased name starts: after its last dot, unless the dot starts the name
 /// (".gitignore") or the entry is a folder. `NO_EXT` when there is none or the offset doesn't fit.
 #[must_use]

@@ -12,7 +12,7 @@
 use super::types::{Hit, Hits};
 use glint_model::entries::{
     DiffStatus, EntryTest, FactsOf, FileEntry, MarkReads, MarksOf, MediaFacts, Reads, SizeOf, Sort, SortKey, TakenOf,
-    by_name, entry_order_by, is_hidden, matcher, matcher_marks,
+    by_name, entry_order_by, is_hidden, matcher, matcher_marks, matches_any_hide_pattern,
 };
 use glint_model::groups::{GroupBy, GroupHeader, GroupedOrder, SizeOf as GroupSizeOf, group_order_marked};
 use glint_model::natural::NameKeys;
@@ -136,6 +136,8 @@ pub struct RowSpec {
     pub folders_first: bool,
     /// Settings → Files → Show hidden items.
     pub show_hidden: bool,
+    /// Lowercased wildcard patterns of names hidden while `show_hidden` is off (`Settings::hide_patterns`).
+    pub hide_patterns: Arc<[String]>,
     /// The search box's text, narrowing what's shown (`matcher`: terms, `ext:pdf`, `size:>10mb`…).
     pub filter: String,
     /// Group by headers. Only the list shows them: the grid and columns views pass [`GroupBy::None`].
@@ -167,6 +169,7 @@ impl Default for RowSpec {
             },
             folders_first: true,
             show_hidden: false,
+            hide_patterns: Arc::from([]),
             filter: String::new(),
             group: GroupBy::None,
             presorted: true,
@@ -652,7 +655,7 @@ fn kept_positions(
         if i % 8192 == 0 && !wanted() {
             return None;
         }
-        if !spec.show_hidden && is_hidden(entry) {
+        if !spec.show_hidden && (is_hidden(entry) || matches_any_hide_pattern(&entry.lower, &spec.hide_patterns)) {
             hidden += 1;
             continue;
         }

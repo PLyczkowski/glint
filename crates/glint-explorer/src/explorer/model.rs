@@ -69,6 +69,7 @@ pub(super) struct Prefs {
 pub(super) struct ListPrefs {
     pub folders_first: bool,
     pub show_hidden: bool,
+    pub hide_patterns: Arc<[String]>,
     pub per_folder_views: bool,
     pub group_by: GroupBy,
     pub sort: Sort,
@@ -100,6 +101,12 @@ impl Prefs {
             list: ListPrefs {
                 folders_first: settings.folders_first,
                 show_hidden: settings.show_hidden,
+                hide_patterns: settings
+                    .hide_patterns
+                    .iter()
+                    .map(|p| p.trim().to_lowercase())
+                    .filter(|p| !p.is_empty())
+                    .collect(),
                 per_folder_views: settings.folder.per_folder_views,
                 group_by: settings.group_by,
                 sort: settings.sort,
@@ -816,6 +823,7 @@ impl Explorer {
             sort,
             folders_first: held || prefs.list.folders_first,
             show_hidden: prefs.list.show_hidden,
+            hide_patterns: prefs.list.hide_patterns.clone(),
             filter: tab.filter.clone(),
             group,
             // A listing arrives sorted; a search's results are sorted here.
