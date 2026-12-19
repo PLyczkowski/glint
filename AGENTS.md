@@ -19,7 +19,7 @@ This checkout maintains **one release build** (`target\ui\release\Glint.exe`) th
 - What it does:
   1. Checks whether `Glint.exe` is currently running.
   2. If running, closes it gracefully (`CloseMainWindow()`) and waits for it to exit so Glint flushes its open tabs, panes, and window placement to `%APPDATA%\com.shado.shadui-ripgrep\state.json` and `window.json`.
-  3. Builds `cargo build --release -p glint` in place (updating `target\ui\release\Glint.exe`).
+  3. Builds `cargo build --release -p glint -p glint-index` in place (updating `target\ui\release\Glint.exe` and `target\ui\release\glint-index.exe` next to it for Instant Search).
   4. If Glint was running before the build, relaunches `target\ui\release\Glint.exe` with no folder arguments so Glint restores the previous session and all open tabs — even if the build failed.
 - Never force-kill `Glint.exe` without attempting a graceful close first, and never modify or delete `%APPDATA%\com.shado.shadui-ripgrep\state.json` or `window.json`.
 - End-to-end tests (`tests\e2e\run.ps1`, see [`tests/e2e/README.md`](tests/e2e/README.md)) refuse to run while another `Glint.exe` is open and drive real mouse/keyboard input. Only run them when explicitly needed, close the running Glint gracefully first, and relaunch `target\ui\release\Glint.exe` afterward so the user's open tabs come back.

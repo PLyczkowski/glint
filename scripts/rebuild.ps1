@@ -49,8 +49,8 @@ if ($wasRunning) {
 $buildExit = 0
 Push-Location $repoRoot
 try {
-    Write-Host 'Building release Glint.exe...'
-    & cargo build --release -p glint
+    Write-Host 'Building release Glint.exe and glint-index.exe...'
+    & cargo build --release -p glint -p glint-index
     $buildExit = $LASTEXITCODE
 } finally {
     Pop-Location
