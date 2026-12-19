@@ -234,21 +234,21 @@ impl Procedure for TrayProcedure {
 ///
 /// When Explorer won't show the icon.
 fn add_icon(tray: &Tray) -> Result<(), Refused> {
-    let version4 = tray.icon.show(&t!("Glint"))?;
+    let version4 = tray.icon.show(&t!("Slate Files"))?;
     VERSION4.store(version4, Ordering::SeqCst);
     Ok(())
 }
 
-/// The menu at `at`, or at the pointer: Open Glint, Quick search, Quit Glint. Its modal loop runs here, in the
+/// The menu at `at`, or at the pointer: Open Slate, Quick search, Quit Slate. Its modal loop runs here, in the
 /// window's procedure, from the message pump.
 fn show_menu(at: Option<Point>) {
     let chosen = {
         let Some(tray) = tray() else { return };
         let Ok(mut menu) = PopupMenu::new() else { return };
         for (command, text) in [
-            (CMD_OPEN, t!("Open Glint")),
+            (CMD_OPEN, t!("Open Slate")),
             (CMD_SEARCH, t!("Quick search")),
-            (CMD_QUIT, t!("Quit Glint")),
+            (CMD_QUIT, t!("Quit Slate")),
         ] {
             // An item Windows refuses is left out of the menu.
             let _ = menu.append(command, &text);

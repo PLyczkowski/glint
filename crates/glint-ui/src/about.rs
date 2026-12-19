@@ -331,7 +331,7 @@ impl About {
                 div()
                     .id("about-logo")
                     .role(Role::Image)
-                    .aria_label(t!("Glint"))
+                    .aria_label(t!("Slate Files"))
                     .size(space(11.))
                     .flex_none()
                     .child(img(logo()).size_full()),
@@ -341,7 +341,7 @@ impl About {
                     .flex_1()
                     .min_w_0()
                     .align_start()
-                    .child(div().font_weight(FontWeight::SEMIBOLD).child(t!("Glint")))
+                    .child(div().font_weight(FontWeight::SEMIBOLD).child(t!("Slate Files")))
                     .child(
                         row_start()
                             .gap(space(1.))

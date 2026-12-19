@@ -163,7 +163,7 @@ impl Workspace {
         };
         self.mark_menu = tab_menu::Popup::show(
             Self::mark_nodes(),
-            t!("Glint: settings and more"),
+            t!("Slate: settings and more"),
             at,
             window,
             cx,
@@ -207,7 +207,7 @@ impl Workspace {
             }));
 
         let open = self.mark_menu.is_some();
-        let name = t!("Glint: settings and more");
+        let name = t!("Slate: settings and more");
         let menu_button = Button::new("glint-mark")
             .ghost()
             .small()

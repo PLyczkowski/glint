@@ -156,11 +156,14 @@ mod imp {
     impl Verbs {
         /// Running the installed exe, or else this one (whose verbs are only ever taken out).
         fn for_app(app: &AppHandle) -> Option<Verbs> {
-            let name = app.package_info().name;
+            let display_name = app.package_info().name;
+            // Windows parses `shell\(default)` as a space/comma-delimited verb list, so the subkey name
+            // must not contain whitespace while the visible menu label keeps the full app title.
+            let name: String = display_name.chars().filter(|c| !c.is_whitespace()).collect();
             let exe = installed_exe().or_else(|| std::env::current_exe().ok())?;
             Some(Verbs {
                 classes: CLASSES.into(),
-                label: format!("Open in {name}"),
+                label: format!("Open in {display_name}"),
                 name,
                 exe,
             })
@@ -466,9 +469,9 @@ mod imp {
         registry::delete_value(key, kept)
     }
 
-    /// The folders' default verb is the app's: its name, as `Verbs::for_app` gives it (`AppHandle::package_info`).
+    /// The folders' default verb is the app's: its space-free verb key (`Verbs::for_app`).
     pub(super) fn folders_open_here() -> bool {
-        opens_folders(CLASSES, "Glint")
+        opens_folders(CLASSES, "SlateFiles")
     }
 
     /// The folders' default verb under `classes` is `name`.
@@ -532,15 +535,19 @@ mod imp {
     }
 
     /// The exe the entries can run for as long as this copy is installed: the one the setup program
-    /// installed, or a Scoop copy's through its `current` link. A portable copy or a dev build has
-    /// none, as it could be moved or deleted with nothing to take the entries out.
+    /// installed, a Scoop copy's through its `current` link, or a standalone non-Store release build
+    /// (such as this fork's single release binary). Debug builds have none so tests never touch user entries.
     #[must_use]
     pub fn installed_exe() -> Option<PathBuf> {
         let exe = std::env::current_exe().ok()?;
         if crate::installed_by_setup() {
             Some(exe)
+        } else if let Some(scoop) = scoop_current(&exe) {
+            Some(scoop)
+        } else if !cfg!(debug_assertions) && !crate::packaged() {
+            Some(exe)
         } else {
-            scoop_current(&exe)
+            None
         }
     }
 

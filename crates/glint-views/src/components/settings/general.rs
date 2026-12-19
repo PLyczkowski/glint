@@ -261,7 +261,7 @@ impl SettingsView {
                     "color-scheme",
                     t!("Color scheme"),
                     Some(t!(
-                        "Built-in palettes or custom JSON themes placed in Glint's themes folder"
+                        "Built-in palettes or custom JSON themes placed in Slate's themes folder"
                     )),
                 ),
                 &s.color_scheme,
@@ -291,11 +291,11 @@ impl SettingsView {
                     "accent",
                     t!("Accent color"),
                     Some(t!(
-                        "Glint's pink, or the color chosen in Windows' Settings → Personalization → Colors"
+                        "Slate's accent, or the color chosen in Windows' Settings → Personalization → Colors"
                     )),
                 ),
                 &s.accent,
-                vec![(Accent::Glint, t!("Glint")), (Accent::Windows, t!("Windows"))],
+                vec![(Accent::Glint, t!("Slate")), (Accent::Windows, t!("Windows"))],
                 |s, v| s.accent = v,
                 t,
                 cx,
@@ -602,7 +602,7 @@ impl SettingsView {
                 "windows-previewers",
                 t!("Use Windows' previewers"),
                 Some(t!(
-                    "For the files Glint doesn't show itself, such as Office documents and fonts, as File Explorer's preview pane does"
+                    "For the files Slate doesn't show itself, such as Office documents and fonts, as File Explorer's preview pane does"
                 )),
                 s.preview.windows_previewers,
                 |s, v| s.preview.windows_previewers = v,
@@ -664,7 +664,7 @@ impl SettingsView {
                 "windows-tab-icons",
                 t!("Windows icons in tabs"),
                 Some(t!(
-                    "Show Windows' own folder and drive icons on tabs instead of Glint's colored folder icons"
+                    "Show Windows' own folder and drive icons on tabs instead of Slate's colored folder icons"
                 )),
                 s.sidebar.windows_tab_icons,
                 false,
@@ -680,7 +680,7 @@ impl SettingsView {
         vec![
             Self::flag(
                 "copy-queue",
-                t!("Copy and move with Glint's queue"),
+                t!("Copy and move with Slate's queue"),
                 Some(t!(
                     "Paste, drops and the other pane's copies wait their turn in the copy queue, with Pause and Resume, instead of Windows' copy dialog. It copies small files several at a time, so folders of thousands of them go much faster. Paste with the copy queue is in the folder's menu either way"
                 )),
@@ -929,7 +929,7 @@ impl SettingsView {
                 "keep-in-tray",
                 t!("Keep running in the tray"),
                 Some(t!(
-                    "Closing the window leaves Glint in the notification area, so the shortcut works anytime"
+                    "Closing the window leaves Slate in the notification area, so the shortcut works anytime"
                 )),
                 s.startup.keep_in_tray,
                 |s, v| s.startup.keep_in_tray = v,

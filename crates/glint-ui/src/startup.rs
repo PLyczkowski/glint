@@ -452,8 +452,8 @@ fn ask_before_quitting(window: &mut Window, cx: &mut App, then: AfterYes) {
         crate::dialogs::confirm(
             window,
             cx,
-            t!("Close Glint?"),
-            t!("A copy or move is still running, and closing Glint stops it where it is."),
+            t!("Close Slate?"),
+            t!("A copy or move is still running, and closing Slate stops it where it is."),
             t!("Close anyway"),
             crate::dialogs::Question::Danger,
             move |window, cx| then(window, cx),

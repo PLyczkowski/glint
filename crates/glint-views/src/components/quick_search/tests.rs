@@ -305,7 +305,7 @@ impl Rig {
 fn the_window_is_a_named_group_with_a_labelled_box_a_results_list_and_the_keys_named(cx: &mut TestAppContext) {
     let _guard = testing::lock();
     let mut rig = rig(cx, false, FakeSource::new());
-    assert_eq!(rig.role("Glint quick search"), Some(Role::Group));
+    assert_eq!(rig.role("Slate quick search"), Some(Role::Group));
     assert_eq!(rig.role("Results"), Some(Role::ListBox));
     assert!(rig.has("Search file names on every drive"), "the box is labelled");
     // Nothing typed and no used folders: it says what to type.
@@ -316,7 +316,7 @@ fn the_window_is_a_named_group_with_a_labelled_box_a_results_list_and_the_keys_n
     // The keys the footer shows.
     for hint in [
         "Enter: open",
-        "Alt+Enter: show in Glint",
+        "Alt+Enter: show in Slate",
         "Ctrl+C: copy path",
         "Esc: close",
     ] {

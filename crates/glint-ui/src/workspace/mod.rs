@@ -692,7 +692,7 @@ pub(crate) fn open_main_window(cx: &mut App) -> Result<(AnyWindowHandle, Entity<
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         titlebar: Some(TitlebarOptions {
-            title: Some("Glint".into()),
+            title: Some("Slate Files".into()),
             ..TitleBar::title_bar_options()
         }),
         window_background: theme::window_background(cx),

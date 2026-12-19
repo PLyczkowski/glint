@@ -256,7 +256,7 @@ impl IWebBrowser_Impl for Stand_Impl {
     }
 
     fn Type(&self) -> windows::core::Result<BSTR> {
-        Ok(BSTR::from("Glint"))
+        Ok(BSTR::from("Slate Files"))
     }
 
     fn Left(&self) -> windows::core::Result<i32> {
@@ -328,7 +328,7 @@ impl IWebBrowserApp_Impl for Stand_Impl {
     }
 
     fn Name(&self) -> windows::core::Result<BSTR> {
-        Ok(BSTR::from("Glint"))
+        Ok(BSTR::from("Slate Files"))
     }
 
     fn HWND(&self) -> windows::core::Result<SHANDLE_PTR> {

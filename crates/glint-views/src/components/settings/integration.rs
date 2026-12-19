@@ -79,16 +79,16 @@ impl Render for FileExplorerRows {
         let disabled = !available || self.working;
         let unavailable = if store {
             t!(
-                "Windows doesn't let apps from the Microsoft Store change File Explorer's settings. Glint's setup program, from glint.rafd.tech, can"
+                "Windows doesn't let apps from the Microsoft Store change File Explorer's settings. Use a standalone build instead"
             )
         } else {
-            t!("Needs Glint installed with its setup program or Scoop")
+            t!("Needs Slate Files installed or built in release mode")
         };
         let hint = |text: SharedString| Some(if available { text } else { unavailable.clone() });
         let rows = [
             widgets::switch_row(
                 "file-explorer-menu",
-                t!("Open in Glint from File Explorer"),
+                t!("Open in Slate Files from File Explorer"),
                 hint(t!(
                     "On the right-click menu of folders, drives and empty space in a folder (Show more options on Windows 11)"
                 )),
@@ -101,7 +101,7 @@ impl Render for FileExplorerRows {
             ),
             widgets::switch_row(
                 "file-explorer-default",
-                t!("Open folders in Glint by default"),
+                t!("Open folders in Slate Files by default"),
                 hint(t!(
                     "Double-clicking a folder in File Explorer or on the desktop opens it here. Drives, This PC, the Recycle Bin and libraries stay in File Explorer."
                 )),
@@ -114,9 +114,9 @@ impl Render for FileExplorerRows {
             ),
             widgets::switch_row(
                 "file-explorer-win-e",
-                t!("Win+E opens Glint"),
+                t!("Win+E opens Slate Files"),
                 hint(t!(
-                    "Win+E opens This PC here instead of File Explorer. Turning it off, or uninstalling Glint, gives Win+E back to File Explorer."
+                    "Win+E opens This PC here instead of File Explorer. Turning it off, or uninstalling Slate Files, gives Win+E back to File Explorer."
                 )),
                 win_e,
                 disabled,

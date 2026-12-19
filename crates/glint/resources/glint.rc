@@ -22,12 +22,12 @@ BEGIN
         BLOCK "040904B0"
         BEGIN
             VALUE "CompanyName", "Shadi Saadi"
-            VALUE "FileDescription", "Glint"
+            VALUE "FileDescription", "Slate Files"
             VALUE "FileVersion", GLINT_VERSION_TEXT
-            VALUE "InternalName", "Glint"
+            VALUE "InternalName", "Slate Files"
             VALUE "LegalCopyright", "Copyright (c) 2025-2026 Shadi Sadi"
             VALUE "OriginalFilename", "Glint.exe"
-            VALUE "ProductName", "Glint"
+            VALUE "ProductName", "Slate Files"
             VALUE "ProductVersion", GLINT_VERSION_TEXT
         END
     END

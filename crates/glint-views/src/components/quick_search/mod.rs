@@ -991,7 +991,7 @@ impl QuickSearch {
                     t!("open")
                 },
             ))
-            .child(Self::hint(1, "alt-enter", "Alt+Enter", t!("show in Glint")))
+            .child(Self::hint(1, "alt-enter", "Alt+Enter", t!("show in Slate")))
             .child(Self::hint(2, "ctrl-c", "Ctrl+C", t!("copy path")))
             .child(Self::hint(3, "escape", "Esc", t!("close")))
     }
@@ -1010,7 +1010,7 @@ impl Render for QuickSearch {
         col()
             .id("quick-search")
             .role(Role::Group)
-            .aria_label(t!("Glint quick search"))
+            .aria_label(t!("Slate quick search"))
             .test_support()
             .key_context("QuickSearch")
             .size_full()

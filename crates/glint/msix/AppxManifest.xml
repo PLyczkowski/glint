@@ -24,8 +24,8 @@
   </Resources>
   <Applications>
     <Application Id="Glint" Executable="Glint.exe" EntryPoint="Windows.FullTrustApplication">
-      <uap:VisualElements DisplayName="Glint" Description="The fast file explorer for Windows" BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png">
-        <uap:DefaultTile ShortName="Glint" Square71x71Logo="Assets\Square71x71Logo.png" Wide310x150Logo="Assets\Wide310x150Logo.png" Square310x310Logo="Assets\Square310x310Logo.png" />
+      <uap:VisualElements DisplayName="Slate Files" Description="The fast file explorer for Windows" BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile ShortName="Slate" Square71x71Logo="Assets\Square71x71Logo.png" Wide310x150Logo="Assets\Wide310x150Logo.png" Square310x310Logo="Assets\Square310x310Logo.png" />
       </uap:VisualElements>
       <Extensions>
         <!-- glint.exe, which the Jump List starts Glint with: it stays put as updates come, where the app's own folder is named after its version (verbs.rs, launch_exe). -->
@@ -36,7 +36,7 @@
         </uap3:Extension>
         <!-- Start with Windows, in the tray (quick.rs, startup_task): off until it's turned on. -->
         <desktop:Extension Category="windows.startupTask" Executable="Glint.exe" EntryPoint="Windows.FullTrustApplication" uap10:Parameters="--tray">
-          <desktop:StartupTask TaskId="GlintTray" Enabled="false" DisplayName="Glint" />
+          <desktop:StartupTask TaskId="GlintTray" Enabled="false" DisplayName="Slate Files" />
         </desktop:Extension>
       </Extensions>
     </Application>

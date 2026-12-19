@@ -180,7 +180,7 @@ impl PathResolver {
 /// The app's name and version.
 #[derive(Debug)]
 pub struct PackageInfo {
-    /// The app's name, "Glint".
+    /// The app's name, "Slate Files".
     pub name: String,
     /// The app's version, from the crate's `Cargo.toml`.
     pub version: String,
@@ -243,7 +243,7 @@ pub trait Manager {
     /// The app's name and version.
     fn package_info(&self) -> PackageInfo {
         PackageInfo {
-            name: "Glint".into(),
+            name: "Slate Files".into(),
             version: env!("CARGO_PKG_VERSION").into(),
         }
     }

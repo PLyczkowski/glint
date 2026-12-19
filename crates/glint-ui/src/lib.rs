@@ -68,7 +68,7 @@ pub fn run() -> i32 {
         // SetLnkAppUserModelId), before any window: the taskbar groups every window with the pinned shortcut however
         // Glint was started (with Windows, from File Explorer, by an update), and Windows' own notifications work.
         if glint_core::installed_by_setup() || updater::dry_run().is_some() {
-            cx.set_app_identity(glint_core::host::IDENTIFIER, "Glint");
+            cx.set_app_identity(glint_core::host::IDENTIFIER, "Slate Files");
         }
         glint_core::startup::mark("kit");
         state::init(cx);

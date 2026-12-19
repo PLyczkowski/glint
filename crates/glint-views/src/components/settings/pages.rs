@@ -46,7 +46,7 @@ impl Group {
             Group::Look => Some(t!("Look")),
             Group::Browse => Some(t!("Browse")),
             Group::Search => Some(t!("Search")),
-            Group::Glint => Some(t!("Glint")),
+            Group::Glint => Some(t!("Slate")),
         }
     }
 }
@@ -125,16 +125,16 @@ impl Page {
     #[must_use]
     pub fn about(self) -> SharedString {
         match self {
-            Page::Overview => t!("How Glint is set up, and what could make it better"),
+            Page::Overview => t!("How Slate is set up, and what could make it better"),
             Page::Appearance => t!("Theme, backdrop, accent color and text size"),
             Page::Files => t!("What folders show, how they open, and copying"),
-            Page::History => t!("Where you've been, and what Glint remembers of it"),
+            Page::History => t!("Where you've been, and what Slate remembers of it"),
             Page::Cleanup => t!("What Clean up asks, looks ahead at and leaves out"),
             Page::Instant => t!("Every drive's files found as you type, kept up to date as they change"),
             Page::Find => t!("Finding files by name where instant search doesn't reach"),
             Page::Quick => t!("A search box from anywhere, on a shortcut of yours"),
             Page::Inside => t!("Searching what files say, and what to leave out"),
-            Page::Tools => t!("The programs Glint drives, installed and kept up to date here"),
+            Page::Tools => t!("The programs Slate drives, installed and kept up to date here"),
             Page::About => t!("Version, updates, your settings file and help"),
         }
     }
@@ -323,7 +323,7 @@ pub const SEARCH: &[Entry] = &[
     ),
     entry(
         Page::Files,
-        glint_model::english!("Copy and move with Glint's queue"),
+        glint_model::english!("Copy and move with Slate's queue"),
         "copy queue transfers paste",
     ),
     entry(
@@ -353,17 +353,17 @@ pub const SEARCH: &[Entry] = &[
     ),
     entry(
         Page::Files,
-        glint_model::english!("Open in Glint from File Explorer"),
+        glint_model::english!("Open in Slate Files from File Explorer"),
         "explorer right-click context menu shell folders drives",
     ),
     entry(
         Page::Files,
-        glint_model::english!("Open folders in Glint by default"),
+        glint_model::english!("Open folders in Slate Files by default"),
         "explorer default file manager replace double-click desktop",
     ),
     entry(
         Page::Files,
-        glint_model::english!("Win+E opens Glint"),
+        glint_model::english!("Win+E opens Slate Files"),
         "explorer windows key shortcut this pc replace",
     ),
     entry(

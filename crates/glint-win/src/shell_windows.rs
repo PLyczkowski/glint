@@ -247,7 +247,7 @@ impl StandWindow {
             CreateWindowExW(
                 WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
                 &class,
-                w!("Glint"),
+                w!("Slate Files"),
                 WINDOW_STYLE(0),
                 0,
                 0,

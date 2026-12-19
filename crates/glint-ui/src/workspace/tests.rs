@@ -111,7 +111,7 @@ fn the_window_holds_the_views_and_the_marks_menu_opens_the_shortcuts(cx: &mut Te
         "Forward (Alt+Right)",
         "Up (Alt+Up, Ctrl+Backspace)",
         "New tab",
-        "Glint: settings and more",
+        "Slate: settings and more",
     ] {
         assert_eq!(role_of(&mut visual, icon_only), Some(Role::Button), "{icon_only}");
     }
@@ -151,8 +151,8 @@ fn the_window_holds_the_views_and_the_marks_menu_opens_the_shortcuts(cx: &mut Te
     assert!(tabs.origin.y + tabs.size.height <= places.origin.y + px(1.));
     let (dock, sheet) = (bounds_of(&mut visual, "dock"), bounds_of(&mut visual, "content"));
     assert!(dock.origin.y > sheet.origin.y && dock.origin.x >= sheet.origin.x);
-    let island = bounds_of(&mut visual, "command-bar");
-    assert!(island.origin.y >= dock.origin.y && island.origin.x > dock.origin.x);
+    let top_bar = bounds_of(&mut visual, "top-command-bar");
+    assert!(top_bar.origin.y < sheet.origin.y);
 
     // The mark opens the app's menu; the shortcut sheet is in it.
     visual.update(|window, cx| {
