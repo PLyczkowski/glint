@@ -159,10 +159,8 @@ pub fn bar_of(explorer: &Explorer, pane: usize) -> Bar {
     };
     let pair = cross_pair(explorer, pane);
     if !explorer.dual_view.compare {
-        return match pair {
-            Some(pair) if explorer.active_pane() == pane => Bar::Pair(pair),
-            _ => Bar::Hidden,
-        };
+        // The "Selected across panes" prompt banner is disabled; explicit Compare panes mode still shows Bar::Compare.
+        return Bar::Hidden;
     }
     if tab.find.is_some() || !tab.location.is_folder_path() {
         return Bar::Hidden;

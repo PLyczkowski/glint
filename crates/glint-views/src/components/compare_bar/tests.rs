@@ -203,27 +203,29 @@ fn there_is_no_bar_in_one_pane_or_while_nothing_is_selected_across_panes(cx: &mu
 }
 
 #[gpui_kit::test]
-fn one_file_in_each_pane_is_a_pair_and_the_bar_over_the_active_pane_offers_to_compare_them(cx: &mut TestAppContext) {
+fn one_file_in_each_pane_is_a_pair_but_does_not_show_the_disabled_across_panes_banner(cx: &mut TestAppContext) {
     let _guard = testing::lock();
     let mut rig = rig(cx, false, false);
     rig.select(1, &["C:\\right\\extra.txt"]);
     rig.select(0, &["C:\\left\\تقرير.txt"]);
-    let Bar::Pair(pair) = rig.bar(0) else {
-        panic!("the pair bar")
-    };
+    let pair = rig
+        .explorer
+        .read_with(&rig.visual, |e, _| cross_pair(e, 0))
+        .expect("cross_pair still identifies the pair");
     // The left pane's file first, whatever pane asks.
     assert_eq!(names(&pair), ("تقرير.txt".to_string(), "extra.txt".to_string()));
-    assert!(matches!(rig.bar(1), Bar::Hidden), "only the pane that has the keyboard");
-    assert!(rig.has(0, "Selected across panes: “تقرير.txt” ↔ “extra.txt”"));
-    assert_eq!(rig.button(("compare-files", 0)), Some(false), "an enabled button");
-
+    assert!(
+        matches!(rig.bar(0), Bar::Hidden) && matches!(rig.bar(1), Bar::Hidden),
+        "Selected across panes banner is disabled"
+    );
     // The same pair from the other side is the same way round.
     rig.act(|e, cx| e.focus_pane(1, cx));
-    let Bar::Pair(from_right) = rig.bar(1) else {
-        panic!("the pair bar over the right pane")
-    };
+    let from_right = rig
+        .explorer
+        .read_with(&rig.visual, |e, _| cross_pair(e, 1))
+        .expect("pair from right");
     assert_eq!(from_right, pair);
-    assert!(matches!(rig.bar(0), Bar::Hidden));
+    assert!(matches!(rig.bar(0), Bar::Hidden) && matches!(rig.bar(1), Bar::Hidden));
 }
 
 #[gpui_kit::test]
@@ -393,14 +395,13 @@ fn dialog_open(rig: &mut Rig) -> bool {
 }
 
 #[gpui_kit::test]
-fn compare_files_in_the_pair_bar_opens_the_two_files_side_by_side(cx: &mut TestAppContext) {
+fn pair_bar_is_disabled_without_compare_panes_mode(cx: &mut TestAppContext) {
     let _guard = testing::lock();
     let mut rig = rig(cx, false, false);
     rig.select(1, &["C:\\right\\extra.txt"]);
     rig.select(0, &["C:\\left\\تقرير.txt"]);
+    assert!(rig.button(("compare-files", 0)).is_none());
     assert!(!dialog_open(&mut rig));
-    rig.click(("compare-files", 0));
-    assert!(dialog_open(&mut rig), "the dialog is open");
 }
 
 #[gpui_kit::test]
@@ -690,7 +691,7 @@ fn the_bars_mirror_in_arabic_and_their_words_are_translated_where_the_catalog_ha
 }
 
 #[gpui_kit::test]
-fn the_pair_bar_names_arabic_files_and_mirrors(cx: &mut TestAppContext) {
+fn the_pair_bar_stays_hidden_in_arabic_too(cx: &mut TestAppContext) {
     let _guard = testing::lock();
     let mut rig = rig(cx, true, false);
     rig.select(1, &["C:\\right\\extra.txt"]);
@@ -699,14 +700,6 @@ fn the_pair_bar_names_arabic_files_and_mirrors(cx: &mut TestAppContext) {
         window.render_frame(cx);
         window.try_find(("compare-pair-bar", 0usize)).map(|e| e.bounds())
     });
-    let button = rig.visual.update(|window, cx| {
-        window.render_frame(cx);
-        window.try_find(("compare-files", 0usize)).map(|e| e.bounds())
-    });
-    let (bar, button) = (pair_bar.expect("the bar"), button.expect("the button"));
-    assert!(
-        button.right() <= bar.left() + bar.size.width && button.origin.x < bar.origin.x + bar.size.width / 2.,
-        "Compare files is at the end edge, which is the left in Arabic: {button:?} in {bar:?}"
-    );
+    assert!(pair_bar.is_none(), "Selected across panes banner is disabled");
     testing::set_rtl(false);
 }
