@@ -56,10 +56,8 @@ const SIDEBAR: Range<Pixels> = px(160.)..px(420.);
 const SIDEBAR_START: Pixels = px(240.);
 /// The bar's height: room for the address field with air above and below.
 const TITLE_BAR_HEIGHT: Pixels = px(48.);
-/// The dock's height, at the foot of the sheet: the status bar's, with the commands' island over its middle.
+/// The dock's height, at the foot of the sheet: the status bar's own height.
 const DOCK_HEIGHT: Pixels = crate::components::status_bar::HEIGHT;
-/// The room, in rems, the dock keeps at each side of the commands' island for the status bar's words.
-const DOCK_SIDE_ROOM: f32 = 10.;
 /// The hairline where the sheet meets the bar and the rail (it runs to the window's other two edges).
 const SHEET_EDGE: Pixels = px(1.);
 /// The air under the rail's last row, above the window's bottom edge.
@@ -164,7 +162,7 @@ pub(crate) struct Workspace {
     /// The first pane and, once dual-pane view first opens, the second: its views are made then, not at
     /// start (each observes the explorer, and so worked on every key press with one pane shown).
     panes: [Option<PaneViews>; 2],
-    /// The commands' island over the middle of the dock.
+    /// The top title-bar command bar (tools on the start edge, View menu and view modes on the end edge).
     command_bar: Entity<CommandBar>,
     /// The sidebar's width, as dragged (within [`SIDEBAR`]); it starts at [`SIDEBAR_START`].
     sidebar_width: Pixels,
@@ -234,8 +232,6 @@ impl Workspace {
         let hop = cx.new(|cx| HopOverlay::new(window, cx));
         let first = Self::build_pane(0, window, cx);
         let command_bar = cx.new(|cx| CommandBar::new(window, cx));
-        // In the dock the status bar's words are at the island's two sides: it leaves them room.
-        command_bar.update(cx, |bar, cx| bar.set_side_room(DOCK_SIDE_ROOM, cx));
         subscriptions.push(cx.subscribe_in(&command_bar, window, |_, _, event, window, cx| {
             Self::on_command_bar_event(event, window, cx);
         }));

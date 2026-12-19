@@ -1,14 +1,12 @@
 //! The bar's groups of buttons, and the menu and the drawer that open from it.
 
 use super::facts::Fold;
-use super::menus::{self, Pick, keyed, keyed_with, keys_of};
+use super::menus::{self, keyed, keyed_with};
 use super::{
-    CommandBar, CommandBarEvent, Width, Word, anchor_probe, arrow, divider, fade, menu_word, paste, tool, width_probe,
-    word,
+    CommandBar, CommandBarEvent, Width, Word, anchor_probe, arrow, divider, fade, menu_word, tool, width_probe, word,
 };
 use crate::components::basket_drawer::BasketDrawer;
 use crate::components::menus::MenuEvent;
-use crate::components::viz;
 use crate::kit::prelude::*;
 use crate::theme::{self, Tokens};
 use crate::{actions, i18n, t};
@@ -22,18 +20,22 @@ impl CommandBar {
         self.menu.as_ref().map(|(_, open)| open.layer())
     }
 
-    /// The basket's drawer, when open: it opens upward from its pill, at the pill's start edge.
-    pub(super) fn drawer_popup(&self, window: &Window, cx: &App) -> Option<impl IntoElement + use<>> {
+    /// The basket's drawer, when open: it opens downward from its pill in the top bar.
+    pub(super) fn drawer_popup(&self, cx: &App) -> Option<impl IntoElement + use<>> {
         self.drawer.read(cx).is_open().then(|| {
             let rtl = i18n::is_rtl();
             let at = match self.anchors.borrow().get("basket").copied() {
-                Some(bounds) => point(if rtl { bounds.right() } else { bounds.left() }, bounds.top() - px(6.)),
-                None => point(px(8.), window.viewport_size().height - px(56.)),
+                Some(bounds) => point(
+                    if rtl { bounds.right() } else { bounds.left() },
+                    bounds.bottom() + px(6.),
+                ),
+                None => point(px(8.), px(52.)),
             };
+            let anchor = if rtl { Anchor::TopRight } else { Anchor::TopLeft };
             deferred(
                 anchored()
                     .position(at)
-                    .anchor(if rtl { Anchor::BottomRight } else { Anchor::BottomLeft })
+                    .anchor(anchor)
                     .snap_to_window_with_margin(px(4.))
                     .child(self.drawer.clone()),
             )
@@ -199,7 +201,7 @@ impl CommandBar {
                         IconName::Wrench,
                         t!("Tools"),
                         fold < Fold::Pictures,
-                        t!("Tools: File X-Ray, recent changes"),
+                        t!("Tools: Command palette, Disk usage, Folder sizes, File X-Ray, recent changes"),
                     )
                     .on_click(cx.listener(|this, _, window, cx| this.show_tools(window, cx))),
                 )
@@ -280,9 +282,9 @@ impl CommandBar {
         Some(button.into_any_element())
     }
 
-    /// Paste, the basket's pill (when non-empty), and Compare (when two comparable files are selected).
-    /// Selection edit buttons (Cut, Copy, Rename, Delete, Copy/Move to other pane) and Go to copied path are omitted
-    /// so selecting items keeps the command bar steady instead of shifting and folding buttons.
+    /// The basket's pill (when non-empty), and Compare (when two comparable files are selected).
+    /// Paste lives in the folder background context menu; selection edit buttons (Cut, Copy, Rename, Delete,
+    /// Copy/Move to other pane) and Go to copied path are omitted so the bar stays steady.
     fn edit_buttons(&self, fold: Fold, t: &Tokens, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let f = &self.facts;
         let more = self.more_button(fold, t, cx);
@@ -291,9 +293,6 @@ impl CommandBar {
         }
         let worded = fold < Fold::More;
         let mut parts: Vec<AnyElement> = Vec::new();
-        if f.can_make() {
-            parts.push(self.paste_button(fold, t, cx));
-        }
         parts.extend(self.basket_button(fold, t, cx));
         if worded && f.selected > 0 {
             parts.extend(self.compare_button(t, cx));
@@ -343,54 +342,6 @@ impl CommandBar {
         ))
     }
 
-    /// Paste. While files are on the clipboard and Paste can be used it says what it would paste ("Paste 3 files")
-    /// and a ring of the glint's light turns once round it. With nothing selected it stands among words, without the
-    /// other edits to say what its picture means: it has its word then too. Its accessible name stays what it always
-    /// was, because the end-to-end checks press it by that name.
-    fn paste_button(&self, fold: Fold, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
-        let f = &self.facts;
-        let off = !f.folder.in_folder || f.shows.find || f.access.read_only;
-        let name = keyed("Paste ({0})", &[&actions::Paste]);
-        let on_click = cx.listener(|this, _, window, cx| this.dispatch(Box::new(actions::Paste), window, cx));
-        let files = paste::paste_words(&self.clip).filter(|_| !off && fold < Fold::Pictures);
-        let ring = files
-            .is_some()
-            .then(|| viz::glint_ring("command-bar-paste", self.clip_turn, theme::size::RADIUS, cx));
-        let alone = (fold < Fold::Words).then(|| t!("Paste"));
-        let Some(label) = files.or(alone) else {
-            return tool(cx, t, "paste", IconName::ClipboardPaste, name, None)
-                .disabled(off)
-                .on_click(on_click)
-                .into_any_element();
-        };
-        let tip = if off {
-            name.clone()
-        } else {
-            paste::paste_tip(&self.clip, &keys_of(&actions::Paste).unwrap_or_default())
-        };
-        let button = word(
-            cx,
-            t,
-            Word {
-                id: "paste",
-                icon: IconName::ClipboardPaste,
-                label,
-                shown: true,
-                tip,
-                pressed: None,
-            },
-        )
-        .accessibility_label(name)
-        .disabled(off)
-        .on_click(on_click);
-        div()
-            .relative()
-            .flex_none()
-            .child(button)
-            .children(ring)
-            .into_any_element()
-    }
-
     /// "Read-only archive" or "No access": why the rest is greyed out.
     fn read_only_note(&self, labels: bool, t: &Tokens, _cx: &mut Context<Self>) -> impl IntoElement {
         let closed = self.facts.access.closed;
@@ -433,19 +384,11 @@ impl CommandBar {
             .when(labels, |note| note.child(div().whitespace_nowrap().child(words)))
     }
 
-    /// List, grid and columns, with the arrow for the grid's tile sizes.
+    /// List, grid and columns (tile sizes live in the View dropdown menu).
     fn view_switch(&self, t: &Tokens, cx: &mut Context<Self>) -> impl IntoElement {
         let f = &self.facts;
         // While the tab shows its disk usage map, neither is pressed and each goes back to the files.
         let mapped = f.shows.mapped && !f.shows.find;
-        let size_name = glint_model::grid::TILE_SIZES
-            .iter()
-            .find(|spec| spec.size == f.tile_size)
-            .map_or("Medium", |spec| spec.label);
-        let sizes = t!(
-            "Tile size: {size} (Ctrl+wheel, Ctrl+= and Ctrl+- in the grid)",
-            size = glint_model::i18n::translate(i18n::language(), size_name)
-        );
         let views = [
             (
                 ViewMode::List,
@@ -484,191 +427,9 @@ impl CommandBar {
                     .small()
                     .on_click(cx.listener(move |this, _, _, cx| this.choose_view(view, cx)))
             }))
-            // The tile sizes are the grid's: the arrow is there while the grid is the view.
-            .children((f.view == ViewMode::Grid && !mapped).then(|| {
-                self.anchored(
-                    "sizes",
-                    arrow(cx, t, "tile-sizes", sizes)
-                        .on_click(cx.listener(|this, _, window, cx| this.show_sizes(window, cx))),
-                )
-            }))
     }
 
-    /// The disk usage map and folder sizes, where they apply.
-    fn disk_buttons(&self, t: &Tokens, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let f = &self.facts;
-        let mut group = Vec::new();
-        if f.can_map() {
-            // Made before the button, as rustfmt leaves an expression unformatted when a string in it is too long for
-            // the line.
-            let tip = if f.shows.mapped {
-                t!("Back to the file list")
-            } else {
-                t!(
-                    "Disk usage: a map of what fills this folder, from the instant search index when it has it, otherwise measured with pdu"
-                )
-            };
-            let map = word(
-                cx,
-                t,
-                Word {
-                    id: "disk-usage",
-                    icon: IconName::LayoutDashboard,
-                    label: t!("Disk usage"),
-                    shown: true,
-                    tip,
-                    pressed: Some(f.shows.mapped),
-                },
-            )
-            .on_click(cx.listener(|this, _, window, cx| this.dispatch(Box::new(actions::DiskUsage), window, cx)));
-            group.push(fade("map-in", 0, div().flex_none().child(map), cx).into_any_element());
-        }
-        if f.can_size(self.sizing) {
-            let (icon, label, tip) = if self.sizing {
-                (IconName::LoaderCircle, t!("Stop"), t!("Stop calculating"))
-            } else {
-                (
-                    IconName::HardDrive,
-                    t!("Folder sizes"),
-                    t!(
-                        "Size every folder here: from the instant search index when it has them, otherwise measured with pdu"
-                    ),
-                )
-            };
-            let sizes = word(
-                cx,
-                t,
-                Word {
-                    id: "folder-sizes",
-                    icon,
-                    label,
-                    shown: true,
-                    tip,
-                    pressed: None,
-                },
-            )
-            .on_click(cx.listener(|this, _, window, cx| this.pick(&Pick::FolderSizes, window, cx)));
-            group.push(fade("sizes-in", 0, div().flex_none().child(sizes), cx).into_any_element());
-        }
-        group
-    }
-
-    /// The command palette, by its whole name.
-    fn palette_button(t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
-        let name = keyed("Command palette ({0})", &[&actions::CommandPalette]);
-        word(
-            cx,
-            t,
-            Word {
-                id: "palette",
-                icon: IconName::Command,
-                label: t!("Command palette"),
-                shown: true,
-                tip: name.clone(),
-                pressed: None,
-            },
-        )
-        .accessibility_label(name)
-        .on_click(cx.listener(|this, _, window, cx| this.dispatch(Box::new(actions::CommandPalette), window, cx)))
-        .into_any_element()
-    }
-
-    /// The window's switches that have a button of their own: hidden items, the flat view, the preview pane, dual pane
-    /// and compare panes, then only the two panes.
-    fn switches(&self, fold: Fold, t: &Tokens, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let f = &self.facts;
-        let hidden = Switch {
-            id: "hidden",
-            icon: if f.show_hidden { IconName::Eye } else { IconName::EyeOff },
-            label: t!("Hidden items"),
-            name: keyed("Show hidden items ({0})", &[&actions::ToggleHidden]),
-            on: f.show_hidden,
-            pick: Pick::Hidden,
-        };
-        let flat = Switch {
-            id: "flat",
-            icon: IconName::Layers,
-            label: t!("Flat view"),
-            name: keyed(
-                "Flat view: every file in this folder and its subfolders as one list ({0})",
-                &[&actions::FlatView],
-            ),
-            on: f.shows.flat,
-            pick: Pick::Flat,
-        };
-        let preview = Switch {
-            id: "preview",
-            icon: IconName::PanelRight,
-            label: t!("Preview pane"),
-            name: keyed("Preview pane ({0})", &[&actions::TogglePreview]),
-            on: f.show_preview,
-            pick: Pick::Preview,
-        };
-        let dual = Switch {
-            id: "dual",
-            icon: IconName::Columns2,
-            label: t!("Dual pane"),
-            name: keyed("Dual pane: two folders side by side ({0})", &[&actions::DualPane]),
-            on: f.panes.dual,
-            pick: Pick::Dual,
-        };
-        let compare = Switch {
-            id: "compare-panes",
-            icon: IconName::GitCompareArrows,
-            label: t!("Compare panes"),
-            name: keyed(
-                "Compare panes: highlight differences between both panes ({0})",
-                &[&actions::ComparePanes],
-            ),
-            on: f.panes.compare,
-            pick: Pick::ComparePanes,
-        };
-        let all = fold < Fold::Toggles;
-        let mut switches = Vec::new();
-        if all {
-            switches.push(Self::switch(hidden, t, cx).into_any_element());
-        }
-        if all && (f.shows.flat || f.folder.can_flat) {
-            let flat = div().flex_none().child(Self::switch(flat, t, cx));
-            switches.push(fade("flat-in", 0, flat, cx));
-        }
-        if fold < Fold::Panes {
-            switches.push(Self::switch(preview, t, cx).into_any_element());
-            switches.push(Self::switch(dual, t, cx).into_any_element());
-        }
-        if all {
-            switches.push(Self::switch(compare, t, cx).into_any_element());
-        }
-        switches
-    }
-
-    /// A switch's button: pressed while it is on.
-    fn switch(switch: Switch, t: &Tokens, cx: &mut Context<Self>) -> Button {
-        let Switch {
-            id,
-            icon,
-            label,
-            name,
-            on,
-            pick,
-        } = switch;
-        word(
-            cx,
-            t,
-            Word {
-                id,
-                icon,
-                label,
-                shown: true,
-                tip: name.clone(),
-                pressed: Some(on),
-            },
-        )
-        .accessibility_label(name)
-        .on_click(cx.listener(move |this, _, window, cx| this.pick(&pick, window, cx)))
-    }
-
-    /// The View menu's button. The menu holds every switch, and the views too once they have no buttons of their own.
+    /// The View menu's button. The menu holds every switch, tile sizes, and the views once they fold in.
     fn view_menu(&self, fold: Fold, t: &Tokens, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let name = if fold >= Fold::Views {
             t!("View: list or grid, hidden items, preview pane, dual pane, compare panes")
@@ -691,39 +452,14 @@ impl CommandBar {
         )
     }
 
-    /// The group at the end edge: the views, the map and sizes, the palette, and the window's switches, the last of them
-    /// the menu that holds them all.
-    pub(super) fn right_group(&self, fold: Fold, t: &Tokens, cx: &mut Context<Self>) -> Stateful<Div> {
+    /// The view section at the end edge of the top bar: the View dropdown menu followed by the view mode switcher.
+    pub(super) fn top_right_group(&self, fold: Fold, t: &Tokens, cx: &mut Context<Self>) -> Stateful<Div> {
         let f = &self.facts;
-        let mut group = row_start().id("command-bar-end").relative().flex_none().gap(space(0.5));
+        let mut group = row_start().id("command-bar-end").relative().flex_none().gap(space(1.));
+        group = group.child(self.view_menu(fold, t, cx));
         if fold < Fold::Views && f.can_view() {
             group = group.child(self.view_switch(t, cx));
         }
-        let mut tools = Vec::new();
-        if fold < Fold::Disk {
-            tools.extend(self.disk_buttons(t, cx));
-        }
-        if fold < Fold::Panes {
-            tools.push(Self::palette_button(t, cx));
-        }
-        if !tools.is_empty() {
-            group = group.children(tools).child(divider(t));
-        }
-        group = group.children(self.switches(fold, t, cx));
-        if fold >= Fold::Toggles {
-            group = group.child(self.view_menu(fold, t, cx));
-        }
         group.child(width_probe(&self.measured, Width::Right, cx.entity_id()))
     }
-}
-
-/// One of the window's switches.
-struct Switch {
-    id: &'static str,
-    icon: IconName,
-    label: SharedString,
-    /// What it does and its key: its tooltip, and what it is read out as.
-    name: SharedString,
-    on: bool,
-    pick: Pick,
 }

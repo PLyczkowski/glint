@@ -1919,33 +1919,16 @@ fn settings_in_a_secondary_window_go_to_the_main_window(cx: &mut TestAppContext)
     );
 }
 
-/// What the status bar was told each of its ends has, and what the island's last drawing leaves them.
-fn told_and_left(visual: &mut VisualTestContext, workspace: &Entity<Workspace>) -> (f32, f32, f32) {
+#[gpui_kit::test]
+fn the_dock_leaves_full_width_to_the_status_bar(cx: &mut TestAppContext) {
+    let _guard = testing::lock();
+    let (mut visual, workspace) = open_workspace(cx, false);
     for _ in 0..8 {
         visual.update(TestWindowExt::render_frame);
         visual.run_until_parked();
     }
-    workspace.read_with(visual, |workspace, cx| {
-        let rem = f32::from(theme::rem_size(cx));
-        let (dock, island) = workspace.command_bar.read(cx).widths(rem);
-        let left = ((dock - island) / 2. - rem * 1.5).max(1.);
-        (workspace.status.read(cx).beside().get(), left, island)
-    })
-}
-
-#[gpui_kit::test]
-fn the_docks_ends_are_told_again_when_the_island_alone_changes_width(cx: &mut TestAppContext) {
-    let _guard = testing::lock();
-    let (mut visual, workspace) = open_workspace(cx, false);
-    let (told, left, island) = told_and_left(&mut visual, &workspace);
-    assert!(island > 0., "the island was drawn");
-    assert_eq!(told, left, "each end has what the island leaves");
-    // Only the island changes (it may take the whole dock, and unfolds): nothing else asks the window to draw.
-    let bar = workspace.read_with(&visual, |workspace, _| workspace.command_bar.clone());
-    visual.update(|_, cx| bar.update(cx, |bar, cx| bar.set_side_room(0., cx)));
-    let (told, left, now) = told_and_left(&mut visual, &workspace);
-    assert_ne!(now, island, "the island is another width");
-    assert_eq!(told, left, "the ends were told the new room");
+    let beside = workspace.read_with(&visual, |workspace, cx| workspace.status.read(cx).beside().get());
+    assert_eq!(beside, 0., "status bar takes the full dock width with no center island");
 }
 
 #[gpui_kit::test]

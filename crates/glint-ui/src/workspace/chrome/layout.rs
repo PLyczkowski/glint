@@ -259,22 +259,10 @@ impl Workspace {
             .child(div().flex_1().min_h_0().child(self.sidebar.clone()))
     }
 
-    /// The dock at the foot of the sheet: the status bar's words at its two ends, and the commands' island
-    /// over its middle. Each end is told the room it has beside the island (as last drawn), so it says what
-    /// fits there and nothing of it runs under the island.
-    ///
-    /// The dock's empty room is the window's caption, as the bar's is (#15): it moves the window, snaps it and a
-    /// double-click maximizes it. What the status bar says and the island take the pointer themselves (they occlude
-    /// the dock), so pressing them never moves the window.
+    /// The dock at the foot of the sheet: the status bar across the full width (all command buttons now live in the
+    /// top title bar). Its empty room acts as window caption so dragging moves the window and double-clicking maximizes.
     fn dock(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let rem = f32::from(theme::rem_size(cx));
-        let (dock_width, island) = self.command_bar.read(cx).widths(rem);
-        let beside = if dock_width > 0. && island > 0. {
-            ((dock_width - island) / 2. - rem * 1.5).max(1.)
-        } else {
-            0.
-        };
-        self.status.read(cx).beside().set(beside);
+        self.status.read(cx).beside().set(0.);
         div()
             .id("dock")
             .test_support()
@@ -284,7 +272,6 @@ impl Workspace {
             .w_full()
             .h(DOCK_HEIGHT)
             .child(self.status.clone())
-            .child(div().absolute().inset_0().child(self.command_bar.clone()))
     }
 
     /// The sheet: the files and the dock, a step forward of the chrome and part of the window: it runs to

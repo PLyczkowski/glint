@@ -44,7 +44,7 @@ macro_rules! logged {
 impl Render for Host {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         logged!(
-            div().pt(px(600.)).w(self.width),
+            div().h(px(48.)).w(self.width),
             cx,
             NewFolder,
             Cut,
@@ -106,16 +106,12 @@ fn disk() -> FakeDisk {
 }
 
 fn open(cx: &mut TestAppContext, rtl: bool, width: f32) -> Rig {
-    open_with(cx, rtl, width, Sources::empty())
-}
-
-fn open_with(cx: &mut TestAppContext, rtl: bool, width: f32, sources: Sources) -> Rig {
     cx.update(testing::init);
     let disk = disk();
     cx.update(|cx| explorer::init_with(cx, disk.source()));
     testing::set_rtl(rtl);
-    let (visual, host) = testing::open_window(cx, |window, cx| {
-        let bar = cx.new(|cx| CommandBar::with_sources(window, cx, sources));
+    let (visual, host) = testing::open_window(cx, move |window, cx| {
+        let bar = cx.new(|cx| CommandBar::with_sources(window, cx, Sources::empty()));
         cx.new(|cx| {
             let events: Rc<RefCell<Vec<CommandBarEvent>>> = Rc::default();
             let sink = events.clone();
@@ -199,11 +195,21 @@ impl Rig {
             self.width(need - 1.5);
             assert!(self.fold() > fold, "{fold:?} in less than its {need} px");
         }
-        widths.push((Fold::Edits, 200.));
+        widths.push((Fold::Edits, 100.));
         let more = self
             .bar
             .read_with(&self.cx, |bar, _| !menus::edits_menu(&bar.facts, Fold::More).is_empty());
-        let every = Fold::ALL.into_iter().filter(|fold| more || *fold != Fold::More);
+        // In the top bar, the active folds are Open -> Views -> (More) -> Words -> Pictures -> Edits.
+        let every = [
+            Fold::Open,
+            Fold::Views,
+            Fold::More,
+            Fold::Words,
+            Fold::Pictures,
+            Fold::Edits,
+        ]
+        .into_iter()
+        .filter(|fold| more || *fold != Fold::More);
         assert!(widths.iter().map(|(fold, _)| *fold).eq(every), "{widths:?}");
         widths
     }
@@ -237,6 +243,7 @@ impl Rig {
             .read_with(&self.cx, |bar, cx| bar.menu_view().map(|v| v.read(cx).nodes().to_vec()))
             .expect("the menu is open");
         self.press("escape");
+        self.cx.executor().advance_clock(SAME_PRESS + Duration::from_millis(50));
         labels(&nodes)
     }
 
@@ -369,7 +376,7 @@ fn a_folder_with_nothing_selected_offers_new_and_paste_but_not_cut_copy_rename_o
     assert!(f.folder.in_folder && !f.access.read_only && !f.access.bin && !f.shows.find && f.selected == 0);
 
     assert!(rig.enabled("New folder"));
-    assert!(rig.enabled("Paste (Ctrl+V)"));
+    assert!(!rig.present("Paste (Ctrl+V)"), "Paste lives in the folder context menu");
     // Selection edit buttons stay disabled so selecting items never shifts or crowds the command bar.
     let disabled_selection_buttons = [
         "Cut (Ctrl+X)",
@@ -386,17 +393,11 @@ fn a_folder_with_nothing_selected_offers_new_and_paste_but_not_cut_copy_rename_o
     }
     rig.select(&[]);
     assert!(!rig.present("Cut (Ctrl+X)"));
-    // Always on: the palette, the toggles, the views, the map, folder sizes, text search, the tools.
+    // Always on in the top bar: View dropdown, view modes, Tools.
     for on in [
-        "Command palette (Ctrl+K)",
-        "Show hidden items (Ctrl+H)",
-        "Preview pane (Alt+P)",
-        "Dual pane: two folders side by side (Ctrl+Shift+D)",
-        "Compare panes: highlight differences between both panes (Ctrl+Shift+M)",
+        "View: hidden items, preview pane, dual pane, compare panes",
         "List (Ctrl+Shift+6)",
         "Grid, with thumbnails (Ctrl+Shift+2)",
-        "Disk usage",
-        "Folder sizes",
         "Tools",
         "Run",
     ] {
@@ -407,8 +408,15 @@ fn a_folder_with_nothing_selected_offers_new_and_paste_but_not_cut_copy_rename_o
             assert!(rig.enabled(on), "{on}");
         }
     }
-    // A dual pane's buttons and the Recycle Bin's aren't there.
+    // Migrated out of the top bar (live in the bottom dock or inside the View dropdown):
     for absent in [
+        "Command palette (Ctrl+K)",
+        "Disk usage",
+        "Folder sizes",
+        "Show hidden items (Ctrl+H)",
+        "Preview pane (Alt+P)",
+        "Dual pane: two folders side by side (Ctrl+Shift+D)",
+        "Compare panes: highlight differences between both panes (Ctrl+Shift+M)",
         "Copy to the other pane",
         "Move to the other pane",
         "Restore",
@@ -461,7 +469,7 @@ fn an_archive_is_read_only_copies_out_and_can_be_extracted_whole_at_its_top(cx: 
     // The tools are for folders you may read and change: where they would be is the note.
     assert!(!rig.present("Tools"));
     assert!(!rig.enabled("New folder"));
-    assert!(!rig.enabled("Paste (Ctrl+V)"));
+    assert!(!rig.present("Paste (Ctrl+V)"));
     rig.select(&["C:\\Work\\pack.zip\\inner.txt"]);
     // Cut/Copy/Rename/Delete stay hidden on the command bar (keyboard and context menu handle them).
     assert!(!rig.present("Copy (Ctrl+C): extracted, to paste anywhere"));
@@ -549,8 +557,8 @@ fn a_search_keeps_the_edits_off_what_cant_be_made_and_this_pc_has_no_folder_tool
     ] {
         assert!(!rig.present(gone), "{gone} has nothing to act on in This PC");
     }
-    // The palette and the toggles still work.
-    assert!(rig.enabled("Command palette (Ctrl+K)") && rig.enabled("Show hidden items (Ctrl+H)"));
+    // The View dropdown and Tools still work.
+    assert!(rig.enabled("View: hidden items, preview pane, dual pane, compare panes") && rig.enabled("Tools"));
 
     rig.go("C:\\Work");
     rig.act(|e, cx| {
@@ -574,24 +582,8 @@ fn the_edit_buttons_run_the_workspaces_actions(cx: &mut TestAppContext) {
     let mut rig = open(cx, false, WIDE);
     rig.go("C:\\Work");
     rig.select(&["C:\\Work\\notes.txt"]);
-    for id in ["new-folder", "paste"] {
-        rig.click(id);
-    }
-    assert_eq!(rig.log(), ["NewFolder", "Paste"]);
-    rig.clear();
-    for id in ["disk-usage", "palette", "hidden", "preview", "dual"] {
-        rig.click(id);
-    }
-    assert_eq!(
-        rig.log(),
-        [
-            "DiskUsage",
-            "CommandPalette",
-            "ToggleHidden",
-            "TogglePreview",
-            "DualPane"
-        ]
-    );
+    rig.click("new-folder");
+    assert_eq!(rig.log(), ["NewFolder"]);
     testing::set_rtl(false);
 }
 
@@ -599,11 +591,10 @@ fn the_edit_buttons_run_the_workspaces_actions(cx: &mut TestAppContext) {
 fn a_disabled_button_does_nothing(cx: &mut TestAppContext) {
     let _guard = testing::lock();
     let mut rig = open(cx, false, WIDE);
-    // An archive can't be changed: New folder and Paste are there, greyed out, and pressing them does nothing.
+    // An archive can't be changed: New folder is there, greyed out, and pressing it does nothing.
     rig.go("C:\\Work\\pack.zip");
-    assert!(!rig.enabled("New folder") && !rig.enabled("Paste (Ctrl+V)"));
+    assert!(!rig.enabled("New folder"));
     rig.click("new-folder");
-    rig.click("paste");
     assert_eq!(rig.log(), Vec::<String>::new());
     testing::set_rtl(false);
 }
@@ -638,7 +629,6 @@ fn the_disk_usage_map_unpresses_both_views_and_a_view_button_takes_it_off(cx: &m
     rig.settle();
     assert!(rig.facts().shows.mapped);
     let pressed = |rig: &mut Rig, label: &str| rig.find(label).and_then(|(_, _, on)| on);
-    assert_eq!(pressed(&mut rig, "Disk usage"), Some(true));
     assert_eq!(
         pressed(&mut rig, "List (Ctrl+Shift+6)"),
         Some(false),
@@ -646,7 +636,7 @@ fn the_disk_usage_map_unpresses_both_views_and_a_view_button_takes_it_off(cx: &m
     );
     rig.click("view-list");
     assert!(!rig.facts().shows.mapped, "back to the files");
-    assert_eq!(pressed(&mut rig, "Disk usage"), Some(false));
+    assert_eq!(pressed(&mut rig, "List (Ctrl+Shift+6)"), Some(true));
     testing::set_rtl(false);
 }
 
@@ -719,17 +709,15 @@ fn in_two_panes_items_go_to_the_other_pane_and_compare_panes_flips(cx: &mut Test
             if left == "C:\\Work\\notes.txt" && right == "C:\\Other\\notes.txt"
     ));
 
-    // Compare panes is pressed once flipped.
-    let pressed = |rig: &mut Rig| {
-        rig.find("Compare panes: highlight differences between both panes (Ctrl+Shift+M)")
-            .and_then(|(_, _, on)| on)
-    };
-    assert_eq!(pressed(&mut rig), Some(false));
-    rig.click("compare-panes");
-    assert_eq!(pressed(&mut rig), Some(true));
+    // Compare panes lives inside the View dropdown and checks once flipped.
+    assert!(!rig.facts().panes.compare);
+    rig.bar
+        .update_in(&mut rig.cx, |bar, window, cx| bar.pick(&Pick::ComparePanes, window, cx));
+    rig.settle();
+    assert!(rig.facts().panes.compare);
     // One pane again: nothing to compare.
     rig.act(Explorer::toggle_dual);
-    assert_eq!(pressed(&mut rig), Some(false));
+    assert!(!rig.facts().panes.compare);
     assert!(!rig.present("Copy to the other pane"));
     testing::set_rtl(false);
 }
@@ -739,14 +727,18 @@ fn folder_sizes_say_stop_while_they_run_and_ask_the_window_either_way(cx: &mut T
     let _guard = testing::lock();
     let mut rig = open(cx, false, WIDE);
     rig.go("C:\\Work");
-    rig.click("folder-sizes");
+    assert!(rig.rows_of("tools").contains(&"Folder sizes".to_string()));
+    rig.bar
+        .update_in(&mut rig.cx, |bar, window, cx| bar.pick(&Pick::FolderSizes, window, cx));
     assert_eq!(rig.events(), [CommandBarEvent::FolderSizes { stop: false }]);
     rig.bar
         .update(&mut rig.cx, |bar, cx| bar.set_folder_sizes_running(true, cx));
     rig.settle();
-    assert!(rig.present("Stop") && !rig.present("Folder sizes"));
+    let rows = rig.rows_of("tools");
+    assert!(rows.contains(&"Stop calculating folder sizes".to_string()) && !rows.contains(&"Folder sizes".to_string()));
     rig.clear();
-    rig.click("folder-sizes");
+    rig.bar
+        .update_in(&mut rig.cx, |bar, window, cx| bar.pick(&Pick::FolderSizes, window, cx));
     assert_eq!(rig.events(), [CommandBarEvent::FolderSizes { stop: true }]);
     testing::set_rtl(false);
 }
@@ -756,15 +748,10 @@ fn the_tile_size_menu_sets_the_size_and_shows_the_grid(cx: &mut TestAppContext) 
     let _guard = testing::lock();
     let mut rig = open(cx, false, WIDE);
     rig.go("C:\\Work");
-    // The arrow is the grid's: the list has none.
+    // No separate tile-size arrow beside view modes; tile sizes live inside the View dropdown.
     assert!(!rig.present("Tile size: Medium (Ctrl+wheel, Ctrl+= and Ctrl+- in the grid)"));
-    rig.click("view-grid");
-    rig.click("tile-sizes");
-    assert!(rig.bar.read_with(&rig.cx, |bar, _| bar.menu_open()));
-    let nodes = rig
-        .bar
-        .read_with(&rig.cx, |bar, cx| bar.menu_view().map(|v| v.read(cx).nodes().to_vec()))
-        .expect("the menu is open");
+    assert!(rig.rows_of("view-menu").contains(&"Tile size>".to_string()));
+    let nodes = menus::sizes_menu(TileSize::Medium);
     assert_eq!(
         labels(&nodes),
         [
@@ -782,9 +769,9 @@ fn the_tile_size_menu_sets_the_size_and_shows_the_grid(cx: &mut TestAppContext) 
     assert_eq!(entry(&nodes, "Medium").check, Some(true));
     assert_eq!(entry(&nodes, "Medium").hint.as_deref(), Some("Ctrl+0"));
     assert_eq!(entry(&nodes, "Larger tiles").hint.as_deref(), Some("Ctrl+="));
-    // Choose "Larger tiles" (the first row): the size grows and the grid shows.
-    rig.press("enter");
-    assert!(!rig.bar.read_with(&rig.cx, |bar, _| bar.menu_open()));
+    // Picking "Larger tiles" grows the tile size and switches to Grid view.
+    rig.bar
+        .update_in(&mut rig.cx, |bar, window, cx| bar.pick(&Pick::Larger, window, cx));
     rig.settle();
     let f = rig.facts();
     assert_eq!(f.tile_size, TileSize::Large);
@@ -854,6 +841,11 @@ fn the_tools_menu_grows_as_the_bar_folds_and_is_greyed_for_what_cant_be_done() {
     assert_eq!(
         plain,
         [
+            "Command palette",
+            "-",
+            "Disk usage",
+            "Folder sizes",
+            "-",
             "Open in Terminal",
             "# Inspect",
             "Recent changes in this folder",
@@ -862,20 +854,10 @@ fn the_tools_menu_grows_as_the_bar_folds_and_is_greyed_for_what_cant_be_done() {
             "Clean up this folder…",
         ]
     );
-    // The palette comes in first, then the map and folder sizes.
+    // Command palette, Disk usage, and Folder sizes are always in the Tools menu at every fold.
     assert_eq!(at(Fold::Toggles), plain);
-    assert_eq!(&at(Fold::Panes)[..3], ["Command palette", "-", "Open in Terminal"]);
-    assert_eq!(
-        &at(Fold::Disk)[..6],
-        [
-            "Command palette",
-            "-",
-            "Disk usage",
-            "Folder sizes",
-            "-",
-            "Open in Terminal"
-        ]
-    );
+    assert_eq!(at(Fold::Panes), plain);
+    assert_eq!(at(Fold::Disk), plain);
 
     let nodes = menus::tools_menu(&f, &[], Fold::Open, false);
     // What can't apply is not there; nothing is greyed with nothing selected.
@@ -1025,7 +1007,15 @@ fn the_view_menu_has_the_toggles_and_the_views_only_when_the_bar_is_that_narrow(
     let narrow = menus::view_menu(&f, Fold::Toggles);
     assert_eq!(
         labels(&narrow),
-        ["Show hidden items", FLAT, "Preview pane", "Dual pane", "Compare panes"]
+        [
+            "Show hidden items",
+            FLAT,
+            "Preview pane",
+            "Dual pane",
+            "Compare panes",
+            "-",
+            "Tile size>",
+        ]
     );
     // The flat view is on offer in a folder (with its key), off while it can't be shown (This PC), and checked while
     // on.
@@ -1056,7 +1046,9 @@ fn the_view_menu_has_the_toggles_and_the_views_only_when_the_bar_is_that_narrow(
             FLAT,
             "Preview pane",
             "Dual pane",
-            "Compare panes"
+            "Compare panes",
+            "-",
+            "Tile size>",
         ]
     );
     assert_eq!(entry(&narrower, "List").check, Some(true));
@@ -1077,15 +1069,11 @@ fn the_edits_menu_has_what_the_folded_buttons_had_with_their_conditions() {
     let _guard = testing::lock();
     testing::set_rtl(false);
     let mut f = folder_facts();
-    // Nothing selected: only Paste at Fold::Edits, and nothing greyed.
-    let nothing = menus::edits_menu(&f, Fold::Edits);
-    assert_eq!(labels(&nothing), ["Paste"]);
-    assert!(!entry(&nothing, "Paste").disabled);
+    // Without a comparable pair, the overflow menu is empty (Paste lives in the folder context menu).
+    assert_eq!(labels(&menus::edits_menu(&f, Fold::Edits)), [""; 0]);
     assert_eq!(labels(&menus::edits_menu(&f, Fold::More)), [""; 0]);
     f.selected = 1;
     assert_eq!(labels(&menus::edits_menu(&f, Fold::Pictures)), [""; 0]);
-    let nodes = menus::edits_menu(&f, Fold::Edits);
-    assert_eq!(labels(&nodes), ["Paste"]);
 
     f.selected = 3;
     f.panes.dual = true;
@@ -1101,11 +1089,7 @@ fn the_edits_menu_has_what_the_folded_buttons_had_with_their_conditions() {
         ["Compare “x.txt” and “x.txt”"]
     );
     let nodes = menus::edits_menu(&f, Fold::Edits);
-    assert_eq!(labels(&nodes), ["Paste", "Compare “x.txt” and “x.txt”"]);
-    // Read-only: Paste is disabled.
-    f.access.read_only = true;
-    let nodes = menus::edits_menu(&f, Fold::Edits);
-    assert!(entry(&nodes, "Paste").disabled);
+    assert_eq!(labels(&nodes), ["Compare “x.txt” and “x.txt”"]);
 }
 
 #[gpui_kit::test]
@@ -1130,11 +1114,13 @@ fn opening_a_menu_and_choosing_a_row_runs_it_and_escape_closes_it(cx: &mut TestA
 
 /// A menu on its button would take the second press of a double click: on "…" that press chose Delete.
 #[gpui_kit::test]
-fn a_menu_opens_above_its_button_and_the_second_press_of_a_double_click_only_closes_it(cx: &mut TestAppContext) {
+fn a_menu_opens_below_its_button_in_top_bar_and_the_second_press_of_a_double_click_only_closes_it(
+    cx: &mut TestAppContext,
+) {
     let _guard = testing::lock();
     let mut rig = open(cx, false, 200.);
     rig.go("C:\\Work");
-    rig.select(&["C:\\Work\\notes.txt"]);
+    rig.select(&["C:\\Work\\notes.txt", "C:\\Work\\todo.txt"]);
     assert_eq!(rig.fold(), Fold::Edits);
     for id in ["new-menu", "edits", "tools", "view-menu"] {
         let button = testing::bounds_of(&mut rig.cx, id);
@@ -1143,7 +1129,7 @@ fn a_menu_opens_above_its_button_and_the_second_press_of_a_double_click_only_clo
         let menu = rig
             .cx
             .update(|window, _| window.find_all_by_role(Role::Menu)[0].bounds());
-        assert!(menu.bottom() <= button.top(), "{id}: {menu:?} is on {button:?}");
+        assert!(menu.top() >= button.bottom(), "{id}: {menu:?} overlaps {button:?}");
         testing::press_at(&mut rig.cx, button.center(), 2);
         assert!(!rig.bar.read_with(&rig.cx, |bar, _| bar.menu_open()), "{id}");
         assert!(rig.log().is_empty() && rig.events().is_empty(), "{id}: {:?}", rig.log());
@@ -1198,7 +1184,7 @@ fn the_bar_folds_as_it_narrows_and_unfolds_as_it_widens(cx: &mut TestAppContext)
     let wide_new = rig.wide("new-folder");
 
     let mut folds = Vec::new();
-    for width in (200..=3200u16).rev().step_by(100) {
+    for width in (100..=3200u16).rev().step_by(100) {
         rig.width(f32::from(width));
         folds.push(rig.fold());
     }
@@ -1217,13 +1203,8 @@ fn what_each_fold_hides(cx: &mut TestAppContext) {
     let _guard = testing::lock();
     let mut rig = open(cx, false, WIDE);
     rig.go("C:\\Work");
-    // With something selected, so Cut, Copy, Rename and Delete are there to fold.
     rig.select(&["C:\\Work\\notes.txt"]);
-    let toggles = ["hidden", "flat", "compare-panes"];
-    let panes = ["preview", "dual", "palette"];
-    let disk = ["disk-usage", "folder-sizes"];
     let views = ["view-list", "view-grid", "view-columns"];
-    let edits = ["paste"];
     let (new, tools) = (rig.wide("new-folder"), rig.wide("tools"));
     for (fold, width) in rig.widths_of_the_folds() {
         rig.width(width);
@@ -1233,14 +1214,9 @@ fn what_each_fold_hides(cx: &mut TestAppContext) {
             let wanted = if fold < until { ids } else { &[] };
             assert_eq!(drawn, wanted, "at {fold:?}");
         };
-        there(&toggles, Fold::Toggles);
-        there(&panes, Fold::Panes);
-        there(&disk, Fold::Disk);
         there(&views, Fold::Views);
-        there(&edits, Fold::Edits);
-        // What went is in a menu: the switches and the views in View, the rest in Tools, Paste in "…".
-        assert_eq!(shown(&mut rig, &["view-menu"]).is_empty(), fold < Fold::Toggles);
-        assert_eq!(shown(&mut rig, &["edits"]).is_empty(), fold < Fold::Edits);
+        // View is always a dropdown menu in the top bar.
+        assert!(!shown(&mut rig, &["view-menu"]).is_empty());
         // The words go last, a menu's after a plain button's.
         assert_eq!(
             rig.wide("new-folder") == new,
@@ -1250,17 +1226,11 @@ fn what_each_fold_hides(cx: &mut TestAppContext) {
         assert_eq!(rig.wide("tools") == tools, fold < Fold::Pictures, "Tools at {fold:?}");
         assert!(rig.present("New folder") && rig.present("Tools"), "the names stay");
     }
-    // What was folded is still reachable: the Tools menu at the last fold has it.
-    assert_eq!(
-        &rig.rows_of("tools")[..5],
-        ["Command palette", "-", "Disk usage", "Folder sizes", "-"]
-    );
     assert_eq!(
         &rig.rows_of("view-menu")[..4],
         ["List", "Grid, with thumbnails", "Columns", "-"]
     );
     assert!(rig.present("View: list or grid, hidden items, preview pane, dual pane, compare panes"));
-    assert!(rig.present("More"));
     testing::set_rtl(false);
 }
 
@@ -1300,11 +1270,6 @@ fn only_the_pictures_everybody_knows_stand_without_a_word(cx: &mut TestAppContex
                 .collect();
             let wordless: &[&str] = if fold < Fold::Words { &[] } else { &["New folder"] };
             assert_eq!(pictures, wordless, "at {fold:?} with {selected:?}");
-            // Paste always keeps its word while words are shown, even when an item is selected.
-            let paste = rig.pictures().contains(&"Paste (Ctrl+V)".to_string());
-            if fold < Fold::Words {
-                assert!(!paste, "Paste keeps its label at {fold:?}");
-            }
         }
         // What a picture would say little of has its words in the menu of the "…", as soon as they have no room.
         let Some(&(_, width)) = widths.iter().find(|(fold, _)| *fold == Fold::More) else {
@@ -1356,20 +1321,20 @@ fn what_is_shown_fits_inside_the_bar_at_every_fold_but_the_last(cx: &mut TestApp
                 continue;
             }
             rig.width(width);
-            let island = testing::bounds_of(&mut rig.cx, "command-bar");
+            let bar_bounds = testing::bounds_of(&mut rig.cx, "top-command-bar");
             assert!(
-                island.left() >= px(0.) && island.right() <= px(width),
-                "{fold:?}: {island:?}"
+                bar_bounds.left() >= px(0.) && bar_bounds.right() <= px(width),
+                "{fold:?}: {bar_bounds:?}"
             );
-            // The last button at the end edge: the compare panes switch, or the View menu once that folds into it.
-            let last = if fold == Fold::Open {
-                "compare-panes"
+            // The last button at the end edge: Columns while views are shown, or the View menu once views fold in.
+            let last = if fold < Fold::Views {
+                "view-columns"
             } else {
                 "view-menu"
             };
             let last = testing::bounds_of(&mut rig.cx, last);
             assert!(
-                last.left() >= island.left() && last.right() <= island.right(),
+                last.left() >= bar_bounds.left() && last.right() <= bar_bounds.right(),
                 "{fold:?}: {last:?}"
             );
         }
@@ -1400,7 +1365,7 @@ fn every_control_has_a_name_and_no_two_share_one(cx: &mut TestAppContext) {
     rig.go("C:\\Other");
     rig.select(&["C:\\Other\\other.txt"]);
     let names = rig.buttons();
-    assert!(names.len() >= 14, "{names:?}");
+    assert!(names.len() >= 7, "{names:?}");
     let mut seen = std::collections::HashSet::new();
     for name in &names {
         assert_ne!(name, "");
@@ -1530,20 +1495,23 @@ fn in_arabic_the_bar_mirrors_and_the_tooltips_are_the_catalogs(cx: &mut TestAppC
     let mut rig = open(cx, true, WIDE);
     rig.go("C:\\Work");
     rig.select(&["C:\\Work\\تقرير.txt"]);
-    // The start edge is the right: New folder is right of the palette, and the view toggles are at the left end.
+    // The start edge is the right: New folder is right of the View dropdown and view modes at the left end.
     let new = rig.find("New folder").expect("the catalog's New folder").1;
-    let palette = rig.find("Command palette (Ctrl+K)").expect("the catalog's palette").1;
+    let view = rig
+        .find("View: hidden items, preview pane, dual pane, compare panes")
+        .expect("the View menu")
+        .1;
     assert!(
-        new.left() > palette.left(),
-        "New folder {new:?} is at the start (right), the palette {palette:?} at the end"
+        new.left() > view.left(),
+        "New folder {new:?} is at the start (right), View {view:?} at the end"
     );
-    // Paste, hidden items and the preview pane are in the catalog with their keys.
-    for name in ["Paste (Ctrl+V)", "Show hidden items (Ctrl+H)", "Preview pane (Alt+P)"] {
+    // View modes are in the catalog with their keys.
+    for name in ["List (Ctrl+Shift+6)", "Grid, with thumbnails (Ctrl+Shift+2)"] {
         assert!(rig.present(name), "{name}");
     }
-    // New folder and Paste keep their order along the reading direction: New folder is first, so it is right of Paste.
-    let paste = rig.find("Paste (Ctrl+V)").expect("paste").1;
-    assert!(new.left() > paste.left());
+    // New folder and Tools keep their order along the reading direction: New folder is first, so it is right of Tools.
+    let tools = rig.find("Tools").expect("tools").1;
+    assert!(new.left() > tools.left());
     // Narrow, the fold still works mirrored.
     rig.width(300.);
     assert!(rig.fold() > Fold::Open);
@@ -1561,14 +1529,13 @@ fn an_arabic_name_is_in_the_compare_tooltip_and_the_menu_opens_toward_the_start(
     assert_eq!(pair.right_name, "تقرير.txt");
     let label = "Compare “notes.txt” and “تقرير.txt” (Ctrl+M)";
     assert!(rig.present(label), "{:?}", rig.buttons());
-    // The Tools menu opens over its button (the island is at the foot of the window), at the button's start edge: the
-    // right in Arabic.
+    // The Tools menu opens below its button in the top bar, at the button's start edge: the right in Arabic.
     rig.click("tools");
     let button = testing::bounds_of(&mut rig.cx, "tools");
     let at = rig
         .bar
         .read_with(&rig.cx, |bar, _| bar.menu.as_ref().map(|(_, open)| open.at()));
-    assert_eq!(at, Some(point(button.right(), button.top() - px(6.))));
+    assert_eq!(at, Some(point(button.right(), button.bottom() + px(6.))));
     rig.press("escape");
     testing::set_rtl(false);
 }
@@ -2015,27 +1982,24 @@ fn shown(rig: &mut Rig, ids: &[&'static str]) -> Vec<&'static str> {
 #[gpui_kit::test]
 fn a_plain_folder_shows_what_acts_here_and_a_folder_of_only_files_has_no_folder_sizes(cx: &mut TestAppContext) {
     let _guard = testing::lock();
-    let mut rig = open(cx, false, WIDE);
-    rig.go("C:\\Work");
-    assert!(rig.facts().folder.has_folders);
-    let all = [
-        "new-folder",
-        "paste",
-        "disk-usage",
-        "folder-sizes",
-        "view-list",
-        "flat",
-        "palette",
-        "tools",
-    ];
-    assert_eq!(shown(&mut rig, &all), all);
+    let mut top = open(cx, false, WIDE);
+    top.go("C:\\Work");
+    assert!(top.facts().folder.has_folders);
+    let top_all = ["new-folder", "tools", "view-menu", "view-list"];
+    assert_eq!(shown(&mut top, &top_all), top_all);
+    let tools = top.rows_of("tools");
+    assert!(tools.contains(&"Command palette".to_string()));
+    assert!(tools.contains(&"Disk usage".to_string()));
+    assert!(tools.contains(&"Folder sizes".to_string()));
     // No folder inside: nothing for Folder sizes to measure; the map still has files to show.
-    rig.go("C:\\Other");
-    assert!(!rig.facts().folder.has_folders);
-    let here = shown(&mut rig, &all);
+    top.go("C:\\Other");
+    assert!(!top.facts().folder.has_folders);
+    let tools = top.rows_of("tools");
     assert!(
-        !here.contains(&"folder-sizes") && here.contains(&"disk-usage"),
-        "{here:?}"
+        !tools.contains(&"Folder sizes".to_string())
+            && tools.contains(&"Disk usage".to_string())
+            && tools.contains(&"Command palette".to_string()),
+        "{tools:?}"
     );
     testing::set_rtl(false);
 }
@@ -2048,7 +2012,10 @@ fn folder_sizes_stays_while_it_runs_so_it_can_be_stopped(cx: &mut TestAppContext
     rig.bar
         .update(&mut rig.cx, |bar, cx| bar.set_folder_sizes_running(true, cx));
     rig.settle();
-    assert!(rig.present("Stop"));
+    assert!(
+        rig.rows_of("tools")
+            .contains(&"Stop calculating folder sizes".to_string())
+    );
     testing::set_rtl(false);
 }
 
@@ -2120,49 +2087,16 @@ fn no_menu_of_the_dock_has_a_greyed_row_where_nothing_is_selected() {
 }
 
 #[test]
-fn the_view_menu_holds_the_tile_sizes_once_the_arrow_has_folded_away() {
+fn the_view_menu_always_holds_the_tile_sizes_when_views_apply() {
     let _guard = testing::lock();
     testing::set_rtl(false);
     let mut f = folder_facts();
-    assert!(
-        !labels(&menus::view_menu(&f, Fold::Views)).contains(&"Tile size>".to_string()),
-        "a list has none"
-    );
+    assert!(labels(&menus::view_menu(&f, Fold::Open)).contains(&"Tile size>".to_string()));
     f.view = ViewMode::Grid;
+    assert!(labels(&menus::view_menu(&f, Fold::Open)).contains(&"Tile size>".to_string()));
     assert!(labels(&menus::view_menu(&f, Fold::Views)).contains(&"Tile size>".to_string()));
-    assert!(
-        !labels(&menus::view_menu(&f, Fold::Toggles)).contains(&"Tile size>".to_string()),
-        "the arrow is still in the bar"
-    );
-}
-
-#[test]
-fn the_island_eases_to_a_new_width_and_snaps_while_the_window_is_resized() {
-    let start = Instant::now();
-    let at = |ms: u64| start + Duration::from_millis(ms);
-    let mut ease = Ease::default();
-    // The first width is taken as it is.
-    assert_eq!(ease.step(Some(400.), 1000., false, at(0)), None);
-    // Buttons arrive: the island is held at 400 and grows toward 460, never jumping.
-    let first = ease.step(Some(460.), 1000., false, at(1000)).expect("pinned");
-    assert!((first - 400.).abs() < 1.);
-    let mid = ease.step(Some(460.), 1000., false, at(1085)).expect("moving");
-    assert!(mid > 400. && mid < 460., "{mid}");
-    assert!(ease.moving());
-    assert_eq!(
-        ease.step(Some(460.), 1000., false, at(1400)),
-        Some(460.),
-        "arrived, held at its width"
-    );
-    assert!(!ease.moving());
-    // Reduce motion lands at once.
-    assert_eq!(ease.step(Some(300.), 1000., true, at(1500)), None);
-    // A window being resized does not slide the island behind it.
-    assert_eq!(ease.step(Some(300.), 900., false, at(1600)), None);
-    assert_eq!(ease.step(Some(350.), 900., false, at(1700)), None);
-    // Content not painted yet: what was shown is held.
-    let held = ease.step(None, 900., false, at(2500));
-    assert_eq!(held, Some(350.));
+    f.shows.mapped = true;
+    assert!(!labels(&menus::view_menu(&f, Fold::Open)).contains(&"Tile size>".to_string()));
 }
 
 #[gpui_kit::test]

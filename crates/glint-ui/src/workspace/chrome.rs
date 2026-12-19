@@ -291,14 +291,15 @@ impl Render for Workspace {
         let root = Self::mark_actions(root, cx);
         let root = Self::escape_fallback(root, cx);
         root
-            // The bar: the sidebar toggle and menu button at the start edge, an open drag strip across the middle,
-            // and any window status badges at the end (each pane owns its own address bar below its tabs).
+            // The bar: the sidebar toggle and menu button at the start edge, the top command bar (left tools, open
+            // drag strip in the middle, right View dropdown and view modes), and any window status badges at the end.
             .child({
                 let over = div().absolute().inset_0().flex().flex_row().items_center();
+                let top = div().flex_1().min_w_0().h_full().child(self.command_bar.clone());
                 Self::title_bar().child(if crate::i18n::is_rtl() {
-                    over.child(Self::bar_end(cx)).child(div().flex_1()).child(self.mark(cx))
+                    over.child(Self::bar_end(cx)).child(top).child(self.mark(cx))
                 } else {
-                    over.child(self.mark(cx)).child(div().flex_1()).child(Self::bar_end(cx))
+                    over.child(self.mark(cx)).child(top).child(Self::bar_end(cx))
                 })
             })
             // The window's content stands back while a dialog, the palette or Quick Look is over it.

@@ -30,8 +30,7 @@ use crate::explorer::{self, Explorer};
 use crate::kit::prelude::*;
 use crate::platform::dragdrop::{Answer, Under};
 use crate::theme::{self, Tokens};
-use crate::{aware, i18n, state, t};
-use glint_model::aware::Clip;
+use crate::{i18n, state, t};
 use glint_model::format::now_ms;
 use glint_model::grid::{TileSize, zoom_tiles};
 use glint_model::location::Location;
@@ -46,18 +45,8 @@ use std::pin::Pin;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-/// The island's height: `h-10`.
-const HEIGHT: f32 = 10.;
-/// The island's own padding and its divider, in rems: what it is wider than its two groups by.
-const ISLAND_PAD: f32 = 1.75;
-/// What the island keeps for itself, in rems, before it leaves any room at its sides
-/// ([`CommandBar::set_side_room`]): between this and the width at which both sides have their room, the island's
-/// room stays as it is while the sides grow, so a narrower place never has more room for it than a wider one.
-const ISLAND_FIRST: f32 = 30.;
-/// What the island adds to its two groups besides its border, in rems: its padding and its divider with its margins.
-const ISLAND_OWN: f32 = 1.25;
-/// The island's border, in pixels (one at each side, one px wide, and the divider's own line).
-const ISLAND_BORDER: f32 = 3.;
+/// Padding at both ends, leading divider, and minimum drag gap between left tools and right view controls, in rems.
+const TOP_PAD: f32 = 1.75;
 /// A press that closed a menu is the press of the button that opened it if it comes this soon after.
 const SAME_PRESS: Duration = Duration::from_millis(300);
 
@@ -113,17 +102,15 @@ impl Sources {
     }
 }
 
-/// What the bar's three canvases saw the last time it was painted.
+/// What the bar's canvases saw the last time it was painted.
 #[derive(Default)]
 struct Measured {
     bar: Cell<f32>,
     left: Cell<f32>,
     right: Cell<f32>,
-    /// The island's own box, inside its border.
-    island: Cell<f32>,
 }
 
-/// The command bar for the active tab.
+/// The top title-bar command bar for the active tab (tools on the start edge, View dropdown and view modes on the end).
 pub struct CommandBar {
     explorer: Entity<Explorer>,
     sources: Sources,
@@ -132,29 +119,16 @@ pub struct CommandBar {
     /// The explorer, the settings or the map changed since `facts` was made.
     dirty: bool,
     folding: Folding,
-    /// The room kept free at each side of the island's place, in rems (see `set_side_room`).
-    side_room: f32,
     measured: Rc<Measured>,
-    /// The island's width easing from one size to the next.
-    ease: Ease,
-    /// What the island is wider than its two groups by (padding, border, divider), in rems, as last measured
-    /// while it was free to size itself.
-    overhead: f32,
-    /// The island was held to a width in the last frame.
-    was_pinned: bool,
     /// Where the buttons that open menus were painted, by name.
     anchors: Rc<RefCell<HashMap<&'static str, Bounds<Pixels>>>>,
     /// Folder sizes are being measured (the window says so).
     sizing: bool,
     /// The menu on screen, and which button opened it.
     menu: Option<(&'static str, OpenMenu)>,
-    /// What is on the clipboard, as the Aware entity last said.
-    clip: Clip,
-    /// Counts the times files arrived on the clipboard, so Paste's ring turns once for each.
-    clip_turn: u64,
-    /// How many items the basket holds: its pill is in the island only while this is more than none.
+    /// How many items the basket holds: its pill is in the bar only while this is more than none.
     basket: usize,
-    /// The basket's drawer, opened over its pill.
+    /// The basket's drawer, opened under its pill.
     drawer: Entity<BasketDrawer>,
     /// What had the keyboard before the drawer took it.
     drawer_focus: Option<FocusHandle>,
@@ -166,7 +140,7 @@ pub struct CommandBar {
 impl EventEmitter<CommandBarEvent> for CommandBar {}
 
 impl CommandBar {
-    /// The bar for the explorer's active tab, opening terminals through glint-core.
+    /// The top title-bar command bar for the explorer's active tab, opening terminals through glint-core.
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         Self::with_sources(window, cx, Sources::core())
     }
@@ -192,13 +166,6 @@ impl CommandBar {
             this.dirty = true;
             cx.notify();
         }));
-        // The clipboard changing.
-        if let Some(aware) = aware::try_shared(cx) {
-            subscriptions.push(cx.observe(&aware, |this: &mut Self, _, cx| {
-                this.dirty = true;
-                cx.notify();
-            }));
-        }
         let drawer = cx.new(BasketDrawer::new);
         subscriptions.push(cx.observe(&drawer, |_, _, cx| cx.notify()));
         subscriptions.push(cx.subscribe_in(&drawer, window, Self::on_drawer_event));
@@ -209,16 +176,10 @@ impl CommandBar {
             facts: Facts::none(),
             dirty: true,
             folding: Folding::default(),
-            side_room: 0.,
             measured: Rc::new(Measured::default()),
-            ease: Ease::default(),
-            overhead: ISLAND_OWN + ISLAND_BORDER / 16.,
-            was_pinned: false,
             anchors: Rc::new(RefCell::new(HashMap::new())),
             sizing: false,
             menu: None,
-            clip: Clip::Empty,
-            clip_turn: 0,
             basket: 0,
             drawer,
             drawer_focus: None,
@@ -255,30 +216,20 @@ impl CommandBar {
         self.menu.as_ref().map(|(_, open)| open.view())
     }
 
-    /// The room, in rems, the island leaves free at each side of its place once that is wide enough: the window
-    /// puts the status bar's words there (none by default: alone, the island may take the whole width).
-    pub fn set_side_room(&mut self, rems: f32, cx: &mut Context<Self>) {
-        // The room is a value the window assigns: the same bits skip a repaint.
-        if self.side_room.to_bits() != rems.to_bits() {
-            self.side_room = rems;
-            cx.notify();
-        }
-    }
-
-    /// What the last paint measured, in pixels: the width of the island's place (the dock) and of the island
-    /// itself. Zeros until it has been drawn once.
+    /// What the last paint measured, in pixels: the width of the bar and of its content. Zeros until drawn once.
+    #[cfg(test)]
     #[must_use]
     pub fn widths(&self, rem: f32) -> (f32, f32) {
         let m = &self.measured;
-        let island = if m.left.get() > 0. && m.right.get() > 0. {
-            m.left.get() + m.right.get() + rem * ISLAND_PAD
+        let content = if m.left.get() > 0. && m.right.get() > 0. {
+            m.left.get() + m.right.get() + rem * TOP_PAD
         } else {
             0.
         };
-        (m.bar.get(), island)
+        (m.bar.get(), content)
     }
 
-    /// Folder sizes are being measured (or stopped): the button says Stop while they are.
+    /// Folder sizes are being measured (or stopped): the Tools menu says Stop while they are.
     pub fn set_folder_sizes_running(&mut self, running: bool, cx: &mut Context<Self>) {
         if self.sizing != running {
             self.sizing = running;
@@ -296,27 +247,20 @@ impl CommandBar {
                 .is_some_and(|tab| tab.find.is_none() && disk_usage::shows(cx, tab.id));
             Facts::read(explorer, mapped, state::settings(cx))
         };
-        let clip = aware::try_shared(cx)
-            .map(|aware| aware.read(cx).clip().clone())
-            .unwrap_or_default();
-        if clip != self.clip && matches!(clip, Clip::Files { .. }) {
-            self.clip_turn += 1;
-        }
-        self.clip = clip;
         self.basket = self.explorer.read(cx).basket().len();
         let here = facts.folder.in_folder && !facts.shows.find && !facts.access.read_only;
         self.drawer.update(cx, |drawer, cx| drawer.set_here(here, cx));
         self.facts = facts;
     }
 
-    /// What the island needs at `fold`: its two groups are laid out and not drawn, so a frame with other buttons or words
+    /// What the bar needs at `fold`: its groups are laid out and not drawn, so a frame with other buttons or words
     /// is drawn at the fold that fits them, and none is drawn only to find it.
     fn need(&self, fold: Fold, t: &Tokens, window: &mut Window, cx: &mut Context<Self>) -> f32 {
         let all = size(AvailableSpace::MaxContent, AvailableSpace::MaxContent);
-        let groups = [self.left_group(fold, t, cx), self.right_group(fold, t, cx)];
+        let groups = [self.left_group(fold, t, cx), self.top_right_group(fold, t, cx)];
         let wide = groups.map(|group| group.into_any_element().layout_as_root(all, window, cx).width);
-        // Its own padding and divider, and a little air it keeps from the dock's edges.
-        let own = window.rem_size() * (ISLAND_PAD + 0.5);
+        // Padding at both ends, leading divider, and a minimum open gap between left tools and right views.
+        let own = window.rem_size() * (TOP_PAD + 0.5);
         f32::from(wide[0] + wide[1] + own)
     }
 
@@ -350,8 +294,6 @@ impl CommandBar {
             f.can_view(),
         )
             .hash(&mut hasher);
-        // Paste's words change how much room the island needs.
-        paste::paste_words(&self.clip).hash(&mut hasher);
         (self.basket, self.drawer.read(cx).size_words()).hash(&mut hasher);
         hasher.finish()
     }
@@ -467,13 +409,19 @@ impl CommandBar {
         self.close_menu(cx);
         let anchor = self.anchors.borrow().get(by).copied();
         let rtl = i18n::is_rtl();
-        // Over the button, at its start edge (the island is at the foot of the window): the menu opens upward
-        // and toward the end (toward the start in Arabic).
+        let end_side = by == "view";
+        let opens = if end_side { Opens::DownToStart } else { Opens::Down };
         let at = match anchor {
-            Some(bounds) => point(if rtl { bounds.right() } else { bounds.left() }, bounds.top() - px(6.)),
-            None => point(px(8.), window.viewport_size().height - px(56.)),
+            Some(bounds) => {
+                let x = match (end_side, rtl) {
+                    (false, false) | (true, true) => bounds.left(),
+                    (false, true) | (true, false) => bounds.right(),
+                };
+                point(x, bounds.bottom() + px(6.))
+            }
+            None => point(px(8.), px(52.)),
         };
-        let open = OpenMenu::open(nodes, label, at, Opens::Up, window, cx, Self::on_menu_view);
+        let open = OpenMenu::open(nodes, label, at, opens, window, cx, Self::on_menu_view);
         self.menu = Some((by, open));
         cx.notify();
     }
@@ -526,11 +474,6 @@ impl CommandBar {
             .unwrap_or_default();
         let quick = quick::folder_rows(&state::settings(cx).quick_folders, &folder, now_ms());
         self.open_menu("new", menus::new_menu(&kinds, quick), t!("New"), window, cx);
-    }
-
-    fn show_sizes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let nodes = menus::sizes_menu(self.facts.tile_size);
-        self.open_menu("sizes", nodes, t!("Tile size in the grid"), window, cx);
     }
 
     fn show_tools(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -737,81 +680,11 @@ fn fade(name: &'static str, key: usize, el: Div, cx: &App) -> AnyElement {
     .into_any_element()
 }
 
-/// How the island's width moves from one size to the next: easing between the two, not jumping, while buttons
-/// come and go or a label changes length. Pure arithmetic over measured widths and the clock.
-#[derive(Default)]
-struct Ease {
-    /// The width the island rests at (the last one settled on).
-    shown: Option<f32>,
-    /// The move in flight: where it started, where it goes, when.
-    going: Option<(f32, f32, Instant)>,
-    /// The dock's width the last time, and when it last changed (a window being resized snaps).
-    dock: f32,
-    dock_moved: Option<Instant>,
-}
-
-/// How long the island takes to find its new width.
-const EASE: Duration = theme::motion::BASE;
-/// A resize of the window snaps for this long after the last change of the dock's width.
-const RESIZING: Duration = Duration::from_millis(250);
-
-impl Ease {
-    /// What the island is drawn at now.
-    fn current(&self, now: Instant) -> Option<f32> {
-        match self.going {
-            Some((from, to, at)) => {
-                let t = (now.saturating_duration_since(at).as_secs_f32() / EASE.as_secs_f32()).clamp(0., 1.);
-                Some(from + (to - from) * theme::motion::glide(t))
-            }
-            None => self.shown,
-        }
-    }
-
-    /// Takes the width the last paint measured (`natural`, the island's own) and the dock's width, and says what
-    /// width to hold the island at this frame: `None` leaves it to its content (the first frame, a window being
-    /// resized, reduce motion). While `Some` the island is pinned and clips what is wider, so new buttons never
-    /// show their full width before the island has grown to them.
-    fn step(&mut self, natural: Option<f32>, dock: f32, snap: bool, now: Instant) -> Option<f32> {
-        if (dock - self.dock).abs() > 0.5 {
-            self.dock = dock;
-            self.dock_moved = Some(now);
-        }
-        let resizing = self
-            .dock_moved
-            .is_some_and(|at| now.saturating_duration_since(at) < RESIZING);
-        let cur = self.current(now);
-        let Some(n) = natural else {
-            return cur;
-        };
-        let Some(cur) = cur.filter(|_| !snap && !resizing) else {
-            self.going = None;
-            self.shown = Some(n);
-            return None;
-        };
-        let target = self.going.map_or_else(|| self.shown.unwrap_or(n), |(_, to, _)| to);
-        if (target - n).abs() > 0.5 {
-            self.going = Some((cur, n, now));
-        }
-        if let Some((_, to, at)) = self.going
-            && now.saturating_duration_since(at) >= EASE
-        {
-            self.going = None;
-            self.shown = Some(to);
-        }
-        self.current(now)
-    }
-
-    /// A move is in flight (another frame is needed).
-    fn moving(&self) -> bool {
-        self.going.is_some()
-    }
-}
-
 fn divider(t: &Tokens) -> Div {
     div().mx(space(1.)).h(space(5.)).w(px(1.)).flex_none().bg(t.border)
 }
 
-/// Where a button that opens a menu is, for the menu to open over it. The probe needs its insets: without them it is
+/// Where a button that opens a menu is, for the menu to open under it. The probe needs its insets: without them it is
 /// laid out after the button, just below it.
 fn anchor_probe(anchors: &Rc<RefCell<HashMap<&'static str, Bounds<Pixels>>>>, name: &'static str) -> impl IntoElement {
     let anchors = anchors.clone();
@@ -836,7 +709,6 @@ fn width_probe(cell: &Rc<Measured>, which: Width, id: EntityId) -> impl IntoElem
                 Width::Bar => &measured.bar,
                 Width::Left => &measured.left,
                 Width::Right => &measured.right,
-                Width::Island => &measured.island,
             };
             if (seen.replace(width) - width).abs() > 0.5 {
                 window.on_next_frame(move |_, cx| cx.notify(id));
@@ -853,7 +725,6 @@ enum Width {
     Bar,
     Left,
     Right,
-    Island,
 }
 
 impl Render for CommandBar {
@@ -863,68 +734,26 @@ impl Render for CommandBar {
             self.refresh(cx);
         }
         let t = theme::tokens(cx).clone();
-        let rem = f32::from(window.rem_size());
-        // What the island may take of the dock: all but the room the status bar's words keep at each side.
-        let dock = self.measured.bar.get();
-        let sides = (dock - rem * ISLAND_FIRST).clamp(0., rem * self.side_room * 2.);
-        let room = if dock > 0. { (dock - sides).max(1.) } else { 0. };
+        let bar_w = self.measured.bar.get();
         let signature = self.signature(window, cx);
-        // Out of the bar while it asks the bar what a fold needs.
         let mut folding = std::mem::take(&mut self.folding);
-        let fold = folding.settle(signature, room, |fold| self.need(fold, &t, window, cx));
+        let fold = folding.settle(signature, bar_w, |fold| self.need(fold, &t, window, cx));
         self.folding = folding;
 
-        // The island's own width for the content last painted: its two groups, its padding, border and divider.
-        // Measured while the island sizes itself (its padding and divider are what it is wider than the groups by),
-        // so a different text size or theme can't leave the last button clipped.
-        let m = &self.measured;
-        if !self.was_pinned && m.island.get() > 0. && m.left.get() > 0. && m.right.get() > 0. {
-            self.overhead = (m.island.get() + 2. - m.left.get() - m.right.get()) / rem;
-        }
-        let natural =
-            (m.left.get() > 0. && m.right.get() > 0.).then(|| m.left.get() + m.right.get() + rem * self.overhead);
-        let pinned = self.ease.step(natural, dock, cx.reduce_motion(), Instant::now());
-        self.was_pinned = pinned.is_some();
-        if self.ease.moving() {
-            window.request_animation_frame();
-        }
-
         let left = self.left_group(fold, &t, cx);
-        let right = self.right_group(fold, &t, cx);
+        let right = self.top_right_group(fold, &t, cx);
         let id = cx.entity_id();
         let menu = self.menu_popup();
-        let drawer = self.drawer_popup(window, cx);
-        // The island: a raised pill holding the two groups, as wide as they are.
-        let island = row_start()
-            .id("command-bar")
-            .role(Role::Toolbar)
-            .aria_label(t!("Commands"))
-            .test_support()
-            .key_context("CommandBar")
-            .track_focus(&self.focus)
-            // Whatever of the status bar is under it is not pressed through it.
+        let drawer = self.drawer_popup(cx);
+
+        let left_cluster = row_start()
+            .id("top-bar-tools")
             .occlude()
-            .relative()
             .flex_none()
-            .h(space(HEIGHT))
-            .px(space(1.5))
-            // The first frame only finds out how much room there is: at a fold that doesn't fit, the island would be
-            // seen over what is beside the dock.
-            .when(dock <= 0., Styled::invisible)
-            // Held at the width it is easing to (a hair more, for rounding), clipping what hasn't been grown into.
-            .when_some(pinned, |island, width| island.w(px(width + 1.)).overflow_hidden())
-            .rounded(theme::size::RADIUS_SHEET)
-            .border_1()
-            .border_color(t.stroke)
-            .bg(t.popover)
-            .shadow(theme::elevation::raised(cx))
-            .child(left)
+            .items_center()
             .child(divider(&t))
-            .child(right)
-            .child(width_probe(&self.measured, Width::Island, id))
-            .children(menu)
-            .children(drawer)
-            // Files dragged onto the dock go into the basket (the drag's words say so); nothing moves or copies.
+            .child(left)
+            // Files dragged onto the top tools section go into the basket (nothing moves or copies).
             .on_drag_move(cx.listener(|_, event: &DragMoveEvent<ExternalPaths>, _, cx| {
                 if event.bounds.contains(&event.event.position) {
                     crate::drops::answer(
@@ -943,13 +772,32 @@ impl Render for CommandBar {
                 let paths = drop.paths().iter().map(into_text).collect();
                 this.explorer.update(cx, |e, cx| e.add_to_basket(paths, cx));
             }));
-        // The dock's whole width is measured, and the island sits in its middle. Nothing here takes the mouse
-        // but the island: the status bar under the rest stays live.
+
+        let right_cluster = row_start()
+            .id("top-bar-view")
+            .occlude()
+            .flex_none()
+            .items_center()
+            .child(right);
+
         row_start()
+            .id("top-command-bar")
+            .role(Role::Toolbar)
+            .aria_label(t!("Commands"))
+            .test_support()
+            .key_context("CommandBar")
+            .track_focus(&self.focus)
             .relative()
             .size_full()
-            .justify_center()
-            .child(island)
+            .items_center()
+            .px(space(1.))
+            .when(bar_w <= 0., Styled::invisible)
+            .child(left_cluster)
+            // Open spacer between left tools and right view controls so dragging/double-clicking moves/maximizes.
+            .child(div().flex_1().min_w(space(2.)))
+            .child(right_cluster)
             .child(width_probe(&self.measured, Width::Bar, id))
+            .children(menu)
+            .children(drawer)
     }
 }

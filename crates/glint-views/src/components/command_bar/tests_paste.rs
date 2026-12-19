@@ -8,7 +8,7 @@ use super::*;
 use crate::explorer::NavOptions;
 use crate::explorer::fake::{FakeDisk, file};
 use crate::testing::{self, Board};
-use glint_model::aware::ClipboardMode;
+use glint_model::aware::{Clip, ClipboardMode};
 use glint_model::store::AppState;
 use gpui_kit::test::{TestQueryExt as _, TestWindowExt};
 use gpui_kit::{TestAppContext, VisualTestContext};
@@ -149,7 +149,7 @@ fn open(cx: &mut TestAppContext, width: f32) -> Rig {
     let board = Board::default();
     cx.update(|cx| {
         crate::persistence::init_with(cx, AppState::default());
-        aware::init_with(cx, board.sources());
+        crate::aware::init_with(cx, board.sources());
     });
     let (mut visual, shell) = testing::open_window(cx, move |window, cx| {
         let bar = cx.new(|cx| CommandBar::with_sources(window, cx, Sources::empty()));
@@ -192,11 +192,6 @@ impl Rig {
         self.find(label).is_some()
     }
 
-    fn signature(&mut self) -> u64 {
-        self.bar
-            .update_in(&mut self.cx, |bar, window, cx| bar.signature(window, cx))
-    }
-
     /// Puts `clip` on the fake clipboard and waits for the Aware entity to read it.
     fn put_on_clipboard(&mut self, clip: Clip) {
         self.board.put(clip);
@@ -206,69 +201,18 @@ impl Rig {
     }
 }
 
-#[gpui_kit::test]
-fn files_on_the_clipboard_give_paste_words_and_keep_its_name(cx: &mut TestAppContext) {
-    let _guard = testing::lock();
-    let mut rig = open(cx, WIDE);
-    rig.go("C:\\Other");
-    let clip = copied(3, Some("C:\\Work"), &["a.txt", "b.txt", "pack.zip"]);
-    rig.put_on_clipboard(clip.clone());
-    // The words are a fact about the clipboard...
-    assert_eq!(paste::paste_words(&clip).as_deref(), Some("Paste 3 files"));
-    assert_eq!(rig.bar.read_with(&rig.cx, |bar, _| bar.clip.clone()), clip);
-    // ...and the button is still found by the name the end-to-end checks use, and can be pressed.
-    let (disabled, _) = rig.find("Paste (Ctrl+V)").expect("Paste keeps its name");
-    assert!(!disabled);
-    // Without a selection the island holds Paste alone of the edits.
-    assert!(!rig.present("Paste 3 files"), "the visible words are not its name");
-}
-
-#[gpui_kit::test]
-fn in_an_archive_paste_never_says_what_it_would_paste(cx: &mut TestAppContext) {
-    let _guard = testing::lock();
-    let mut rig = open(cx, WIDE);
-    rig.go(ZIP);
-    rig.put_on_clipboard(copied(3, None, &["a", "b", "c"]));
-    let (disabled, bounds) = rig.find("Paste (Ctrl+V)").expect("Paste");
-    assert!(disabled, "an archive is read-only");
-    // No wider than with nothing copied.
-    rig.put_on_clipboard(Clip::Empty);
-    let (_, plain) = rig.find("Paste (Ctrl+V)").expect("Paste");
-    assert_eq!(bounds.size.width, plain.size.width);
-}
-
-#[gpui_kit::test]
-fn paste_with_words_is_wider_than_without(cx: &mut TestAppContext) {
-    let _guard = testing::lock();
-    let mut rig = open(cx, WIDE);
-    rig.go("C:\\Other");
-    let (_, plain) = rig.find("Paste (Ctrl+V)").expect("Paste");
-    rig.put_on_clipboard(copied(3, None, &["a", "b", "c"]));
-    let (_, worded) = rig.find("Paste (Ctrl+V)").expect("Paste");
-    assert!(worded.size.width > plain.size.width, "{worded:?} vs {plain:?}");
-}
-
-#[gpui_kit::test]
-fn the_signature_changes_with_files_or_a_path_on_the_clipboard(cx: &mut TestAppContext) {
-    let _guard = testing::lock();
-    let mut rig = open(cx, WIDE);
-    let none = rig.signature();
-    rig.put_on_clipboard(copied(3, None, &["a", "b", "c"]));
-    let with_clip = rig.signature();
-    assert_ne!(none, with_clip);
-    rig.put_on_clipboard(Clip::Empty);
-    assert_eq!(rig.signature(), none);
-    rig.put_on_clipboard(Clip::Path("C:\\Other".into()));
-    assert_eq!(rig.signature(), none, "copied path button is disabled");
-}
-
 const GO: &str = "Go to copied path";
 
 #[gpui_kit::test]
-fn copied_path_never_shows_a_command_bar_button(cx: &mut TestAppContext) {
+fn paste_and_copied_path_never_show_command_bar_buttons(cx: &mut TestAppContext) {
     let _guard = testing::lock();
     let mut rig = open(cx, WIDE);
+    assert!(!rig.present("Paste (Ctrl+V)"));
     assert!(!rig.present(GO));
+    rig.put_on_clipboard(copied(3, Some("C:\\Work"), &["a.txt", "b.txt", "pack.zip"]));
+    assert!(!rig.present("Paste (Ctrl+V)"), "Paste lives in the folder context menu");
+    rig.put_on_clipboard(Clip::Picture);
+    assert!(!rig.present("Paste (Ctrl+V)"));
     rig.put_on_clipboard(Clip::Path("C:\\Other".into()));
     assert!(!rig.present(GO), "Go to copied path button is disabled");
     rig.go(ZIP);

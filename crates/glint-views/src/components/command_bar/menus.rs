@@ -165,8 +165,7 @@ fn tile_rows(tile: TileSize) -> Vec<Node> {
         .collect()
 }
 
-/// The window's switches, all of them whatever the bar still shows beside the menu's button (and narrower still, list
-/// or grid too).
+/// The window's switches, tile sizes (when views apply), and the view modes when folded narrow.
 pub(super) fn view_menu(f: &Facts, fold: Fold) -> Vec<Node> {
     let mut nodes = Vec::new();
     // Where views can't be chosen (This PC) they are not offered.
@@ -193,18 +192,18 @@ pub(super) fn view_menu(f: &Facts, fold: Fold) -> Vec<Node> {
             entry.icon = None;
             nodes.push(Node::Item(entry));
         }
-        // The grid's sizes, which the arrow by the views holds while the bar is wider.
-        if f.view == ViewMode::Grid && !f.shows.mapped {
-            nodes.push(Node::Menu {
-                label: t!("Tile size"),
-                icon: Some(IconName::LayoutGrid),
-                disabled: false,
-                items: tile_rows(f.tile_size),
-            });
-        }
         nodes.push(Node::Separator);
     }
     nodes.extend(toggle_rows(f));
+    if f.can_view() && !f.shows.mapped {
+        nodes.push(Node::Separator);
+        nodes.push(Node::Menu {
+            label: t!("Tile size"),
+            icon: Some(IconName::LayoutGrid),
+            disabled: false,
+            items: sizes_menu(f.tile_size),
+        });
+    }
     nodes
 }
 
@@ -263,62 +262,53 @@ pub(super) fn edits_name(_fold: Fold) -> SharedString {
     t!("More")
 }
 
-/// What the "…" menu holds at `fold`: Compare when folded at `Fold::More`, and Paste at `Fold::Edits`.
-pub(super) fn edits_menu(f: &Facts, fold: Fold) -> Vec<Node> {
-    let (some, every) = (f.selected > 0, fold >= Fold::Edits);
+/// What the "…" menu holds at `fold`: Compare when folded at `Fold::More`.
+pub(super) fn edits_menu(f: &Facts, _fold: Fold) -> Vec<Node> {
     let mut nodes = Vec::new();
-    if f.can_make() && every {
-        nodes.push(Node::Item(
-            Entry::command(t!("Paste"), IconName::ClipboardPaste, Command::Paste).disabled(f.access.read_only),
-        ));
-    }
-    if some {
+    if f.selected > 0 {
         nodes.extend(compare_row(f.pair.as_ref()));
     }
     nodes
 }
 
-/// What the bar folds into the tools menu when it is narrow: the command palette, then Disk usage and Folder sizes.
-fn folded_in(f: &Facts, fold: Fold, sizing: bool) -> Vec<Node> {
-    let mut nodes = Vec::new();
-    if fold >= Fold::Panes {
-        nodes.push(Node::Item(picked(
+/// Command palette, Disk usage, and Folder sizes: always available in the Tools dropdown menu.
+fn top_tools(f: &Facts, sizing: bool) -> Vec<Node> {
+    let mut nodes = vec![
+        Node::Item(picked(
             t!("Command palette"),
             IconName::Command,
             Pick::Palette,
             Some(&crate::actions::CommandPalette),
+        )),
+        Node::Separator,
+    ];
+    let before = nodes.len();
+    if f.can_map() {
+        nodes.push(Node::Item(picked(
+            if f.shows.mapped {
+                t!("Back to the file list")
+            } else {
+                t!("Disk usage")
+            },
+            IconName::LayoutDashboard,
+            Pick::DiskUsage,
+            None,
         )));
-        nodes.push(Node::Separator);
     }
-    if fold >= Fold::Disk {
-        let before = nodes.len();
-        if f.can_map() {
-            nodes.push(Node::Item(picked(
-                if f.shows.mapped {
-                    t!("Back to the file list")
-                } else {
-                    t!("Disk usage")
-                },
-                IconName::LayoutDashboard,
-                Pick::DiskUsage,
-                None,
-            )));
-        }
-        if f.can_size(sizing) {
-            nodes.push(Node::Item(picked(
-                if sizing {
-                    t!("Stop calculating folder sizes")
-                } else {
-                    t!("Folder sizes")
-                },
-                IconName::HardDrive,
-                Pick::FolderSizes,
-                None,
-            )));
-        }
-        if nodes.len() > before {
-            nodes.push(Node::Separator);
-        }
+    if f.can_size(sizing) {
+        nodes.push(Node::Item(picked(
+            if sizing {
+                t!("Stop calculating folder sizes")
+            } else {
+                t!("Folder sizes")
+            },
+            IconName::HardDrive,
+            Pick::FolderSizes,
+            None,
+        )));
+    }
+    if nodes.len() > before {
+        nodes.push(Node::Separator);
     }
     nodes
 }
@@ -337,7 +327,7 @@ fn without_empty_headings(nodes: &[Node]) -> Vec<Node> {
 
 /// The tools for this folder or the selection, in one menu so the bar fits beside the preview pane. `selected` is the
 /// selection in row order; `sizing` says folder sizes are being measured.
-pub(super) fn tools_menu(f: &Facts, selected: &[FileEntry], fold: Fold, sizing: bool) -> Vec<Node> {
+pub(super) fn tools_menu(f: &Facts, selected: &[FileEntry], _fold: Fold, sizing: bool) -> Vec<Node> {
     // The menus' events carry paths as text.
     let paths: Vec<String> = selected.iter().map(|e| into_text(e.path.clone())).collect();
     let file = match selected {
@@ -351,7 +341,7 @@ pub(super) fn tools_menu(f: &Facts, selected: &[FileEntry], fold: Fold, sizing: 
     let ask = |label: SharedString, icon: IconName, event: MenuEvent, applies: bool| {
         applies.then(|| Node::Item(Entry::ask(label, icon, event)))
     };
-    let mut nodes = folded_in(f, fold, sizing);
+    let mut nodes = top_tools(f, sizing);
     if in_folder {
         nodes.push(Node::Item(Entry::new(
             t!("Open in Terminal"),
