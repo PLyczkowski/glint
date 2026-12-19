@@ -54,8 +54,8 @@ pub(crate) use crate::core_bridge::MAIN;
 /// The sidebar's width: what it starts at, and how far it can be dragged.
 const SIDEBAR: Range<Pixels> = px(160.)..px(420.);
 const SIDEBAR_START: Pixels = px(240.);
-/// The bar's height: room for the address field with air above and below.
-const TITLE_BAR_HEIGHT: Pixels = px(48.);
+/// The bar's height: compact 36 px title bar.
+const TITLE_BAR_HEIGHT: Pixels = px(36.);
 /// The dock's height, at the foot of the sheet: the status bar's own height.
 const DOCK_HEIGHT: Pixels = crate::components::status_bar::HEIGHT;
 /// The hairline where the sheet meets the bar and the rail (it runs to the window's other two edges).
