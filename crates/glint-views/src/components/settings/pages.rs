@@ -203,7 +203,7 @@ pub const SEARCH: &[Entry] = &[
     entry(
         Page::Appearance,
         glint_model::english!("Color scheme"),
-        "theme preset palette filepilot eridanus custom json colors",
+        "theme preset palette slate custom json colors",
     ),
     entry(
         Page::Appearance,

@@ -213,21 +213,21 @@ fn the_stored_looks_decide_what_applying_shows(cx: &mut gpui_kit::TestAppContext
 }
 
 #[gpui_kit::test]
-fn filepilot_color_scheme_applies_slate_palette_and_disables_aurora(cx: &mut gpui_kit::TestAppContext) {
+fn slate_color_scheme_applies_slate_palette_and_disables_aurora(cx: &mut gpui_kit::TestAppContext) {
     let _guard = crate::testing::lock();
     cx.update(|cx| {
         gpui_kit::init(cx);
-        let fp = Looks {
-            color_scheme: Some("filepilot".to_string()),
+        let slate = Looks {
+            color_scheme: Some("slate".to_string()),
             backdrop: Backdrop::Solid,
             ..Looks::from(&Settings::default())
         };
-        set_looks(cx, fp);
+        set_looks(cx, slate);
         apply(cx);
         let t = tokens(cx);
         assert!(t.dark);
-        assert!(!t.aurora, "FilePilot uses flat slate chrome without aurora wash");
-        assert!(t.folder.is_some(), "FilePilot sets buttery-yellow folder icons");
+        assert!(!t.aurora, "Slate uses flat chrome without aurora wash");
+        assert!(t.folder.is_some(), "Slate sets warm-yellow folder icons");
         assert_eq!(
             kind_tone(glint_model::file_types::folder_kind(), cx).color,
             folder_tone(cx),

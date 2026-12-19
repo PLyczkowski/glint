@@ -1,6 +1,6 @@
 //! Named color schemes (built-in and user-supplied JSON files) that customize Glint's palette.
 //!
-//! Built-in schemes ship inside the binary (such as `filepilot`, matching `FilePilot`'s Eridanus dark slate theme).
+//! Built-in schemes ship inside the binary (such as `slate`, a cool dark slate theme).
 //! Users can add their own themes—or override a built-in one—by placing `<id>.json` files in Glint's `themes/`
 //! folder under its app data directory. Every color field is optional and falls back to the base Light or Dark
 //! palette, so a theme only needs to list the roles it wants to change.
@@ -13,7 +13,7 @@ use std::path::Path;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ThemeDefinition {
-    /// Stable identifier stored in `Settings::color_scheme` (e.g. `"filepilot"`).
+    /// Stable identifier stored in `Settings::color_scheme` (e.g. `"slate"`).
     #[serde(default)]
     pub id: String,
     /// Human-readable label shown in Settings → Appearance.
@@ -172,21 +172,21 @@ pub fn parse_hex_rgba(text: &str) -> Option<[u8; 4]> {
     }
 }
 
-/// Built-in color schemes shipped with Glint.
+/// Built-in color schemes shipped with Slate.
 #[must_use]
 pub fn built_in_themes() -> Vec<ThemeDefinition> {
-    vec![filepilot_theme()]
+    vec![slate_theme()]
 }
 
-/// `FilePilot`'s Eridanus color scheme: cool slate dark grays (`#37383c` sheet, `#3d3e42` sidebar/popovers,
+/// Cool dark slate color scheme: flat slate grays (`#37383c` sheet, `#3d3e42` sidebar/popovers,
 /// `#55565a` active tab, `#515257` hairlines), crisp cyan-blue accents (`#0079a6` / `#1295c9`), steel-teal
-/// selection fills (`#1e566d`), Windows buttery-yellow folders (`#ffe699`), and no aurora wash.
+/// selection fills (`#1e566d`), warm-yellow folders (`#ffe699`), and no aurora wash.
 #[must_use]
-pub fn filepilot_theme() -> ThemeDefinition {
+pub fn slate_theme() -> ThemeDefinition {
     let s = |v: &str| Some(v.to_string());
     ThemeDefinition {
-        id: "filepilot".to_string(),
-        name: "FilePilot".to_string(),
+        id: "slate".to_string(),
+        name: "Slate".to_string(),
         dark: true,
         aurora: false,
         colors: ThemeColors {
@@ -320,26 +320,26 @@ mod tests {
     }
 
     #[test]
-    fn filepilot_theme_has_valid_hex_colors() {
-        let fp = filepilot_theme();
-        assert_eq!(fp.id, "filepilot");
-        assert!(fp.dark);
-        assert!(!fp.aurora);
+    fn slate_theme_has_valid_hex_colors() {
+        let slate = slate_theme();
+        assert_eq!(slate.id, "slate");
+        assert!(slate.dark);
+        assert!(!slate.aurora);
         for color in [
-            &fp.colors.background,
-            &fp.colors.foreground,
-            &fp.colors.chrome,
-            &fp.colors.sheet,
-            &fp.colors.glass,
-            &fp.colors.current,
-            &fp.colors.card,
-            &fp.colors.popover,
-            &fp.colors.primary,
-            &fp.colors.selected,
-            &fp.colors.stroke,
-            &fp.colors.border,
-            &fp.colors.ring,
-            &fp.colors.folder,
+            &slate.colors.background,
+            &slate.colors.foreground,
+            &slate.colors.chrome,
+            &slate.colors.sheet,
+            &slate.colors.glass,
+            &slate.colors.current,
+            &slate.colors.card,
+            &slate.colors.popover,
+            &slate.colors.primary,
+            &slate.colors.selected,
+            &slate.colors.stroke,
+            &slate.colors.border,
+            &slate.colors.ring,
+            &slate.colors.folder,
         ] {
             let text = color.as_deref().expect("color set");
             assert!(parse_hex_rgba(text).is_some(), "invalid hex {text}");
@@ -360,8 +360,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(
-            dir.join("filepilot.json"),
-            r##"{"name":"FilePilot Custom","colors":{"background":"#111214"}}"##,
+            dir.join("slate.json"),
+            r##"{"name":"Slate Custom","colors":{"background":"#111214"}}"##,
         )
         .unwrap();
         std::fs::write(
@@ -372,7 +372,7 @@ mod tests {
         let all = all_themes(Some(&dir));
         let _ = std::fs::remove_dir_all(&dir);
         assert_eq!(all.len(), 2);
-        assert_eq!(all[0].name, "FilePilot Custom");
+        assert_eq!(all[0].name, "Slate Custom");
         assert_eq!(all[0].colors.background.as_deref(), Some("#111214"));
         assert_eq!(all[1].id, "nord");
     }

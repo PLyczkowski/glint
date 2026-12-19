@@ -332,8 +332,7 @@ impl Explorer {
     }
 
     /// Pins or unpins `id`. Pinned tabs stay grouped at the start of their pane, stay locked to their folder
-    /// (navigating elsewhere opens a new tab, matching Directory Opus locked tabs), and cannot be closed until
-    /// unpinned.
+    /// (navigating elsewhere opens a new tab), and cannot be closed until unpinned.
     pub fn toggle_pin_tab(&mut self, id: TabId, cx: &mut Context<Self>) {
         let Some(pane) = self.pane_of(id) else {
             return;

@@ -165,8 +165,8 @@ impl FileEntry {
         self.lower.get(usize::from(self.ext_at)..).unwrap_or("")
     }
 
-    /// The name shown on screen: hides the `.lnk` or `.url` extension on shortcut files (matching Windows
-    /// Explorer, Directory Opus, and FilePilot) when there is a non-empty name before the dot.
+    /// The name shown on screen: hides the `.lnk` or `.url` extension on shortcut files when there is a non-empty
+    /// name before the dot.
     #[must_use]
     pub fn display_name(&self) -> &str {
         if !self.dir

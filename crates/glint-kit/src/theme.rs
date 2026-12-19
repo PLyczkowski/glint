@@ -831,7 +831,13 @@ pub fn apply(cx: &mut App) {
         .color_scheme
         .as_deref()
         .map(|id| id.trim().to_lowercase())
-        .and_then(|wanted| schemes.iter().find(|t| t.id == wanted).cloned());
+        .and_then(|wanted| {
+            schemes
+                .iter()
+                .find(|t| t.id == wanted)
+                .or_else(|| (!wanted.is_empty()).then(|| schemes.first()).flatten())
+                .cloned()
+        });
     let dark = match &scheme {
         Some(def) => def.dark,
         None => match looks.theme {
@@ -862,7 +868,7 @@ pub fn apply(cx: &mut App) {
         }
         None => Tokens::new(dark, accent),
     };
-    // Flat color schemes (aurora = false, e.g. FilePilot) render opaque so Mica doesn't wash out their exact slate tones.
+    // Flat color schemes (aurora = false, e.g. Slate) render opaque so Mica doesn't wash out their exact slate tones.
     let backdrop = if looks.backdrop == Backdrop::Mica && tokens.aurora {
         supported_material()
     } else {

@@ -267,7 +267,7 @@ impl Explorer {
         let Some(tab) = self.tabs.get(&id) else {
             return Task::ready(Landed::Superseded);
         };
-        // Pinned tabs are locked to their folder (Directory Opus style): navigating to any other location opens
+        // Pinned tabs are locked to their folder: navigating to any other location opens
         // a new unpinned tab instead of overwriting the pinned tab.
         if tab.pinned {
             if super::history::same_location(&target, &tab.location) {
