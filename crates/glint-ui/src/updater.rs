@@ -84,7 +84,12 @@ pub(crate) fn init(
             config.sibling = None;
             Arc::new(DryRun)
         }
-        None => Arc::new(Windows),
+        None => {
+            // Custom fork build: disable upstream shadijhade/glint update checks and prompts so upstream releases
+            // never overwrite local customizations.
+            config.policy = Policy::Off;
+            Arc::new(Windows)
+        }
     };
     let updater = cx.new(|_| {
         let mut updater = Updater::new(source, launcher, hooks, config);
