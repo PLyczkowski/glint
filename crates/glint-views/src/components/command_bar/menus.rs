@@ -12,7 +12,6 @@ use crate::explorer::NewKind;
 use crate::kit::prelude::*;
 use crate::{i18n, t};
 use glint_model::entries::FileEntry;
-use glint_model::format::plural;
 use glint_model::grid::{TILE_SIZES, TileSize, zoom_tiles};
 use glint_model::paths::{base_name, into_text};
 use glint_model::store::ViewMode;
@@ -83,12 +82,6 @@ pub enum Pick {
     DiskUsage,
     /// Measure every folder's size here, or stop.
     FolderSizes,
-    /// Copy the selection into the other pane's folder.
-    CopyToOther,
-    /// Move it there.
-    MoveToOther,
-    /// Go to the copied path.
-    GoToCopied,
 }
 
 /// What New makes in the open folder: a folder, the quick folders (`quick`, the rows of `menus::quick::folder_rows`), a
@@ -266,78 +259,21 @@ fn compare_row(pair: Option<&Pair>) -> Option<Node> {
 }
 
 /// What the "…" button and its menu are called at `fold`.
-pub(super) fn edits_name(fold: Fold) -> SharedString {
-    if fold >= Fold::Edits {
-        t!("Cut, copy, paste, rename, delete")
-    } else {
-        t!("More")
-    }
+pub(super) fn edits_name(_fold: Fold) -> SharedString {
+    t!("More")
 }
 
-/// What the "…" menu holds at `fold`: the copied path, the other pane's two and Compare, and at the narrowest the other
-/// edits too. What can't apply here is not listed; a read-only place keeps its rows greyed (the note beside the island
-/// says why). `copied_path` is whether there is one to go to.
-pub(super) fn edits_menu(f: &Facts, fold: Fold, copied_path: bool) -> Vec<Node> {
+/// What the "…" menu holds at `fold`: Compare when folded at `Fold::More`, and Paste at `Fold::Edits`.
+pub(super) fn edits_menu(f: &Facts, fold: Fold) -> Vec<Node> {
     let (some, every) = (f.selected > 0, fold >= Fold::Edits);
     let mut nodes = Vec::new();
-    if some && every {
-        nodes.push(Node::Item(
-            Entry::command(t!("Cut"), IconName::Scissors, Command::Cut).disabled(f.access.read_only),
-        ));
-        nodes.push(Node::Item(Entry::command(t!("Copy"), IconName::Copy, Command::Copy)));
-    }
     if f.can_make() && every {
         nodes.push(Node::Item(
             Entry::command(t!("Paste"), IconName::ClipboardPaste, Command::Paste).disabled(f.access.read_only),
         ));
     }
-    if copied_path {
-        nodes.push(Node::Item(picked(
-            t!("Go to copied path"),
-            IconName::FolderInput,
-            Pick::GoToCopied,
-            Some(&crate::actions::GoToCopied),
-        )));
-    }
-    if f.panes.dual && f.panes.other && some {
-        nodes.push(Node::Item(picked(
-            t!("Copy to the other pane"),
-            IconName::CopyPlus,
-            Pick::CopyToOther,
-            None,
-        )));
-        nodes.push(Node::Item(
-            picked(
-                t!("Move to the other pane"),
-                IconName::FolderOutput,
-                Pick::MoveToOther,
-                None,
-            )
-            .disabled(f.access.read_only),
-        ));
-    }
     if some {
         nodes.extend(compare_row(f.pair.as_ref()));
-    }
-    if some && every {
-        nodes.push(Node::Separator);
-        nodes.push(Node::Item(
-            Entry::command(
-                if f.selected > 1 {
-                    t!("Rename {items}", items = plural(f.selected, "item"))
-                } else {
-                    t!("Rename")
-                },
-                IconName::PenLine,
-                Command::Rename,
-            )
-            .disabled(f.access.read_only),
-        ));
-        nodes.push(Node::Item(
-            Entry::command(t!("Delete"), IconName::Trash, Command::Delete)
-                .danger(true)
-                .disabled(f.access.read_only),
-        ));
     }
     nodes
 }

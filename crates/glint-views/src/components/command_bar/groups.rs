@@ -240,88 +240,14 @@ impl CommandBar {
         group.child(width_probe(&self.measured, Width::Left, cx.entity_id()))
     }
 
-    /// Cut and Copy.
-    fn cut_copy_buttons(&self, t: &Tokens, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let f = &self.facts;
-        vec![
-            tool(
-                cx,
-                t,
-                "cut",
-                IconName::Scissors,
-                keyed("Cut ({0})", &[&actions::Cut]),
-                None,
-            )
-            .disabled(f.access.read_only)
-            .on_click(cx.listener(|this, _, window, cx| this.dispatch(Box::new(actions::Cut), window, cx)))
-            .into_any_element(),
-            tool(
-                cx,
-                t,
-                "copy",
-                IconName::Copy,
-                if f.access.read_only && !f.access.closed {
-                    keyed("Copy ({0}): extracted, to paste anywhere", &[&actions::Copy])
-                } else {
-                    keyed("Copy ({0})", &[&actions::Copy])
-                },
-                None,
-            )
-            .on_click(cx.listener(|this, _, window, cx| this.dispatch(Box::new(actions::Copy), window, cx)))
-            .into_any_element(),
-        ]
-    }
-
     /// The "…" button, with what the bar folded out of the edits in its menu.
     fn more_button(&self, fold: Fold, t: &Tokens, cx: &mut Context<Self>) -> Option<AnyElement> {
-        if fold < Fold::More || menus::edits_menu(&self.facts, fold, self.copied.path.is_some()).is_empty() {
+        if fold < Fold::More || menus::edits_menu(&self.facts, fold).is_empty() {
             return None;
         }
         let button = tool(cx, t, "edits", IconName::Ellipsis, menus::edits_name(fold), None)
             .on_click(cx.listener(|this, _, window, cx| this.show_edits(window, cx)));
         Some(self.anchored("edits", button).into_any_element())
-    }
-
-    /// The other pane's two, Copy and Move: only where the other pane can take them.
-    fn other_pane_buttons(&self, t: &Tokens, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let f = &self.facts;
-        let mut parts = Vec::new();
-        if f.panes.dual && f.panes.other {
-            parts.push(
-                word(
-                    cx,
-                    t,
-                    Word {
-                        id: "copy-other",
-                        icon: IconName::CopyPlus,
-                        label: t!("Copy to the other pane"),
-                        shown: true,
-                        tip: t!("Copy to the other pane"),
-                        pressed: None,
-                    },
-                )
-                .on_click(cx.listener(|this, _, window, cx| this.pick(&Pick::CopyToOther, window, cx)))
-                .into_any_element(),
-            );
-            parts.push(
-                word(
-                    cx,
-                    t,
-                    Word {
-                        id: "move-other",
-                        icon: IconName::FolderOutput,
-                        label: t!("Move to the other pane"),
-                        shown: true,
-                        tip: t!("Move to the other pane"),
-                        pressed: None,
-                    },
-                )
-                .disabled(f.access.read_only)
-                .on_click(cx.listener(|this, _, window, cx| this.pick(&Pick::MoveToOther, window, cx)))
-                .into_any_element(),
-            );
-        }
-        parts
     }
 
     /// Compare: only while there is a pair to compare.
@@ -354,35 +280,9 @@ impl CommandBar {
         Some(button.into_any_element())
     }
 
-    /// Rename and Delete.
-    fn rename_delete_buttons(&self, t: &Tokens, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let f = &self.facts;
-        let rename = tool(cx, t, "rename", IconName::PenLine, rename_tip(f.selected), None)
-            .disabled(f.access.read_only)
-            .on_click(cx.listener(|this, _, window, cx| this.dispatch(Box::new(actions::Rename), window, cx)))
-            .into_any_element();
-        let delete = tool(
-            cx,
-            t,
-            "delete",
-            IconName::Trash,
-            keyed(
-                "Delete ({0}) · {1} deletes permanently",
-                &[&actions::Delete, &actions::DeletePermanently],
-            ),
-            None,
-        )
-        .disabled(f.access.read_only)
-        .on_click(cx.listener(|this, _, window, cx| this.dispatch(Box::new(actions::Delete), window, cx)))
-        .into_any_element();
-        vec![rename, delete]
-    }
-
-    /// Cut, Copy, Paste, the other pane's two, Compare, Rename and Delete. What acts on a selection is there
-    /// while there is one: with nothing selected the island holds Paste alone of these (and not even that where
-    /// nothing can be pasted), so nothing greyed out stands between New and the tools. What arrives with a
-    /// selection fades in. The copied path's button and the basket's pill follow Paste, each while there is one.
-    /// What has no picture everybody knows has its word, or is in the menu of the "…" at the end.
+    /// Paste, the basket's pill (when non-empty), and Compare (when two comparable files are selected).
+    /// Selection edit buttons (Cut, Copy, Rename, Delete, Copy/Move to other pane) and Go to copied path are omitted
+    /// so selecting items keeps the command bar steady instead of shifting and folding buttons.
     fn edit_buttons(&self, fold: Fold, t: &Tokens, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let f = &self.facts;
         let more = self.more_button(fold, t, cx);
@@ -390,29 +290,16 @@ impl CommandBar {
             return more.into_iter().collect();
         }
         let worded = fold < Fold::More;
-        let paste = f.can_make().then(|| self.paste_button(fold, t, cx));
-        let copied = if worded { self.copied_button(t, cx) } else { None };
-        let basket = self.basket_button(fold, t, cx);
-        if f.selected == 0 {
-            return paste.into_iter().chain(copied).chain(basket).chain(more).collect();
+        let mut parts: Vec<AnyElement> = Vec::new();
+        if f.can_make() {
+            parts.push(self.paste_button(fold, t, cx));
         }
-        let mut parts = self.cut_copy_buttons(t, cx);
-        parts.extend(paste);
-        parts.extend(copied);
-        parts.extend(basket);
-        if worded {
-            parts.extend(self.other_pane_buttons(t, cx));
+        parts.extend(self.basket_button(fold, t, cx));
+        if worded && f.selected > 0 {
             parts.extend(self.compare_button(t, cx));
         }
-        parts.extend(self.rename_delete_buttons(t, cx));
         parts.extend(more);
-        let cluster = vec![fade(
-            "selection-in",
-            0,
-            row_start().flex_none().gap(space(0.5)).children(parts),
-            cx,
-        )];
-        cluster
+        parts
     }
 
     /// The basket's pill, while it holds anything: "Basket 3", which opens what can be done with it. With nothing in
@@ -469,7 +356,7 @@ impl CommandBar {
         let ring = files
             .is_some()
             .then(|| viz::glint_ring("command-bar-paste", self.clip_turn, theme::size::RADIUS, cx));
-        let alone = (f.selected == 0 && fold < Fold::Words).then(|| t!("Paste"));
+        let alone = (fold < Fold::Words).then(|| t!("Paste"));
         let Some(label) = files.or(alone) else {
             return tool(cx, t, "paste", IconName::ClipboardPaste, name, None)
                 .disabled(off)
@@ -502,34 +389,6 @@ impl CommandBar {
             .child(button)
             .children(ring)
             .into_any_element()
-    }
-
-    /// Goes to the copied path; there only while it leads out of the folder on screen. A press reads the clipboard
-    /// again, as Paste's does: what another app copied a moment ago may not have been seen yet. The Recycle Bin has no
-    /// such button: one that comes while a press is on its way could put Delete for good under the pointer.
-    fn copied_button(&self, t: &Tokens, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let tip = keyed_with(
-            "Go to copied path ({0}): {path}",
-            &[&actions::GoToCopied],
-            &[("path", self.copied.path.as_deref()?)],
-        );
-        let button = word(
-            cx,
-            t,
-            Word {
-                id: "go-to-copied",
-                icon: IconName::FolderInput,
-                label: t!("Go to copied path"),
-                shown: true,
-                tip,
-                pressed: None,
-            },
-        )
-        .on_click(cx.listener(|this, _, window, cx| {
-            this.copied.pressed = true;
-            this.pick(&Pick::GoToCopied, window, cx);
-        }));
-        Some(fade("copied-in", 0, div().flex_none().child(button), cx))
     }
 
     /// "Read-only archive" or "No access": why the rest is greyed out.
@@ -867,20 +726,4 @@ struct Switch {
     name: SharedString,
     on: bool,
     pick: Pick,
-}
-
-/// The Rename button's tooltip for `selected` items: how many it renames, or, for one, that Ctrl+Shift+R renames many.
-pub(super) fn rename_tip(selected: usize) -> SharedString {
-    if selected > 1 {
-        keyed_with(
-            "Rename {items} ({0})",
-            &[&actions::Rename],
-            &[("items", &plural(selected, "item"))],
-        )
-    } else {
-        keyed(
-            "Rename ({0}) · {1} renames many",
-            &[&actions::Rename, &actions::BatchRename],
-        )
-    }
 }

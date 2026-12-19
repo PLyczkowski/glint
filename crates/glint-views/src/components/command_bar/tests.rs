@@ -200,9 +200,9 @@ impl Rig {
             assert!(self.fold() > fold, "{fold:?} in less than its {need} px");
         }
         widths.push((Fold::Edits, 200.));
-        let more = self.bar.read_with(&self.cx, |bar, _| {
-            !menus::edits_menu(&bar.facts, Fold::More, bar.copied.path.is_some()).is_empty()
-        });
+        let more = self
+            .bar
+            .read_with(&self.cx, |bar, _| !menus::edits_menu(&bar.facts, Fold::More).is_empty());
         let every = Fold::ALL.into_iter().filter(|fold| more || *fold != Fold::More);
         assert!(widths.iter().map(|(fold, _)| *fold).eq(every), "{widths:?}");
         widths
@@ -370,22 +370,22 @@ fn a_folder_with_nothing_selected_offers_new_and_paste_but_not_cut_copy_rename_o
 
     assert!(rig.enabled("New folder"));
     assert!(rig.enabled("Paste (Ctrl+V)"));
-    // What acts on a selection isn't in the island until there is one: nothing greyed out stands in it.
-    let on_a_selection = [
+    // Selection edit buttons stay disabled so selecting items never shifts or crowds the command bar.
+    let disabled_selection_buttons = [
         "Cut (Ctrl+X)",
         "Copy (Ctrl+C)",
         "Rename (F2) · Ctrl+Shift+R renames many",
         "Delete (Del) · Shift+Del deletes permanently",
     ];
-    for absent in on_a_selection {
-        assert!(!rig.present(absent), "{absent} needs a selection");
+    for absent in disabled_selection_buttons {
+        assert!(!rig.present(absent), "{absent} is disabled on the command bar");
     }
     rig.select(&["C:\\Work\\notes.txt"]);
-    for there in on_a_selection {
-        assert!(rig.enabled(there), "{there} arrives with the selection");
+    for absent in disabled_selection_buttons {
+        assert!(!rig.present(absent), "{absent} stays absent on selection");
     }
     rig.select(&[]);
-    assert!(!rig.present("Cut (Ctrl+X)"), "and leaves with it");
+    assert!(!rig.present("Cut (Ctrl+X)"));
     // Always on: the palette, the toggles, the views, the map, folder sizes, text search, the tools.
     for on in [
         "Command palette (Ctrl+K)",
@@ -426,17 +426,15 @@ fn a_selection_turns_on_what_acts_on_it_and_names_how_many_rename_takes(cx: &mut
     rig.go("C:\\Work");
     rig.select(&["C:\\Work\\notes.txt"]);
     assert_eq!(rig.facts().selected, 1);
-    for on in [
+    for absent in [
         "Cut (Ctrl+X)",
         "Copy (Ctrl+C)",
         "Rename (F2) · Ctrl+Shift+R renames many",
         "Delete (Del) · Shift+Del deletes permanently",
     ] {
-        assert!(rig.enabled(on), "{on}");
+        assert!(!rig.present(absent), "{absent}");
     }
     rig.select(&["C:\\Work\\notes.txt", "C:\\Work\\todo.txt"]);
-    assert!(rig.enabled("Rename 2 items (F2)"), "{:?}", rig.buttons());
-    assert!(!rig.present("Rename (F2) · Ctrl+Shift+R renames many"));
     // Two files in one folder can be compared.
     assert!(rig.facts().pair.is_some());
     assert!(
@@ -465,11 +463,11 @@ fn an_archive_is_read_only_copies_out_and_can_be_extracted_whole_at_its_top(cx: 
     assert!(!rig.enabled("New folder"));
     assert!(!rig.enabled("Paste (Ctrl+V)"));
     rig.select(&["C:\\Work\\pack.zip\\inner.txt"]);
-    // Copy works from an archive (extracted), and says so; cut, rename and delete don't.
-    assert!(rig.enabled("Copy (Ctrl+C): extracted, to paste anywhere"));
-    assert!(!rig.enabled("Cut (Ctrl+X)"));
-    assert!(!rig.enabled("Rename (F2) · Ctrl+Shift+R renames many"));
-    assert!(!rig.enabled("Delete (Del) · Shift+Del deletes permanently"));
+    // Cut/Copy/Rename/Delete stay hidden on the command bar (keyboard and context menu handle them).
+    assert!(!rig.present("Copy (Ctrl+C): extracted, to paste anywhere"));
+    assert!(!rig.present("Cut (Ctrl+X)"));
+    assert!(!rig.present("Rename (F2) · Ctrl+Shift+R renames many"));
+    assert!(!rig.present("Delete (Del) · Shift+Del deletes permanently"));
 
     // A folder inside the archive can't be extracted whole.
     rig.go("C:\\Work\\pack.zip\\docs");
@@ -576,10 +574,10 @@ fn the_edit_buttons_run_the_workspaces_actions(cx: &mut TestAppContext) {
     let mut rig = open(cx, false, WIDE);
     rig.go("C:\\Work");
     rig.select(&["C:\\Work\\notes.txt"]);
-    for id in ["new-folder", "cut", "copy", "paste", "rename", "delete"] {
+    for id in ["new-folder", "paste"] {
         rig.click(id);
     }
-    assert_eq!(rig.log(), ["NewFolder", "Cut", "Copy", "Paste", "Rename", "Delete"]);
+    assert_eq!(rig.log(), ["NewFolder", "Paste"]);
     rig.clear();
     for id in ["disk-usage", "palette", "hidden", "preview", "dual"] {
         rig.click(id);
@@ -678,8 +676,8 @@ fn the_other_panes_folder_is_gone_through_once_for_a_files_namesake(cx: &mut Tes
     rig.select(&["C:\\Work\\todo.txt"]);
     assert_eq!(paired(&mut rig), ([false; 3], 0), "there is none, which is known too");
     assert_eq!(searches() - start, 2);
-    // Copied there, it has one: the folder is read again, and so is another listing.
-    rig.click("copy-other");
+    // Copied there through the explorer, it has one: the folder is read again, and so is another listing.
+    rig.act(|e, cx| e.copy_to_other_pane(explorer::JobKind::Copy, None, cx).detach());
     for _ in 0..8 {
         rig.cx.run_until_parked();
     }
@@ -701,7 +699,7 @@ fn in_two_panes_items_go_to_the_other_pane_and_compare_panes_flips(cx: &mut Test
         "nothing is selected: nothing to send"
     );
     rig.select(&["C:\\Work\\todo.txt"]);
-    assert!(rig.enabled("Copy to the other pane") && rig.enabled("Move to the other pane"));
+    assert!(!rig.present("Copy to the other pane") && !rig.present("Move to the other pane"));
     // The same name in the other folder is its namesake: one file here compares with it.
     rig.select(&["C:\\Work\\notes.txt"]);
     assert!(
@@ -720,13 +718,6 @@ fn in_two_panes_items_go_to_the_other_pane_and_compare_panes_flips(cx: &mut Test
         [CommandBarEvent::Menu(MenuEvent::Compare { left, right })]
             if left == "C:\\Work\\notes.txt" && right == "C:\\Other\\notes.txt"
     ));
-
-    // Copy to the other pane copies through the explorer.
-    rig.click("copy-other");
-    for _ in 0..8 {
-        rig.cx.run_until_parked();
-    }
-    assert!(rig.disk.names("C:\\Other").contains(&"notes.txt".to_string()), "copied");
 
     // Compare panes is pressed once flipped.
     let pressed = |rig: &mut Rig| {
@@ -1086,28 +1077,15 @@ fn the_edits_menu_has_what_the_folded_buttons_had_with_their_conditions() {
     let _guard = testing::lock();
     testing::set_rtl(false);
     let mut f = folder_facts();
-    // Nothing selected: only what needs no selection, and nothing greyed.
-    let nothing = menus::edits_menu(&f, Fold::Edits, false);
+    // Nothing selected: only Paste at Fold::Edits, and nothing greyed.
+    let nothing = menus::edits_menu(&f, Fold::Edits);
     assert_eq!(labels(&nothing), ["Paste"]);
     assert!(!entry(&nothing, "Paste").disabled);
-    let copied = menus::edits_menu(&f, Fold::Edits, true);
-    assert_eq!(labels(&copied), ["Paste", "Go to copied path"]);
-    assert_eq!(
-        entry(&copied, "Go to copied path").hint.as_deref(),
-        Some("Ctrl+Shift+L")
-    );
-    // While the pictures everybody knows are in the bar, they are not in the menu too.
-    assert_eq!(labels(&menus::edits_menu(&f, Fold::More, false)), [""; 0]);
-    assert_eq!(labels(&menus::edits_menu(&f, Fold::More, true)), ["Go to copied path"]);
+    assert_eq!(labels(&menus::edits_menu(&f, Fold::More)), [""; 0]);
     f.selected = 1;
-    assert_eq!(labels(&menus::edits_menu(&f, Fold::Pictures, false)), [""; 0]);
-    let nodes = menus::edits_menu(&f, Fold::Edits, false);
-    assert_eq!(labels(&nodes), ["Cut", "Copy", "Paste", "-", "Rename", "Delete"]);
-    assert!(!nodes.iter().any(|node| matches!(node, Node::Item(e) if e.disabled)));
-    assert_eq!(entry(&nodes, "Cut").hint.as_deref(), Some("Ctrl+X"));
-    assert_eq!(entry(&nodes, "Rename").hint.as_deref(), Some("F2"));
-    assert_eq!(entry(&nodes, "Delete").hint.as_deref(), Some("Del"));
-    assert!(entry(&nodes, "Delete").danger);
+    assert_eq!(labels(&menus::edits_menu(&f, Fold::Pictures)), [""; 0]);
+    let nodes = menus::edits_menu(&f, Fold::Edits);
+    assert_eq!(labels(&nodes), ["Paste"]);
 
     f.selected = 3;
     f.panes.dual = true;
@@ -1119,57 +1097,15 @@ fn the_edits_menu_has_what_the_folded_buttons_had_with_their_conditions() {
         right_name: "x.txt".into(),
     });
     assert_eq!(
-        labels(&menus::edits_menu(&f, Fold::More, true)),
-        [
-            "Go to copied path",
-            "Copy to the other pane",
-            "Move to the other pane",
-            "Compare “x.txt” and “x.txt”"
-        ]
+        labels(&menus::edits_menu(&f, Fold::More)),
+        ["Compare “x.txt” and “x.txt”"]
     );
-    let nodes = menus::edits_menu(&f, Fold::Edits, false);
-    assert_eq!(
-        labels(&nodes),
-        [
-            "Cut",
-            "Copy",
-            "Paste",
-            "Copy to the other pane",
-            "Move to the other pane",
-            "Compare “x.txt” and “x.txt”",
-            "-",
-            "Rename 3 items",
-            "Delete"
-        ]
-    );
-    assert!(!entry(&nodes, "Copy to the other pane").disabled);
-    // Read-only: only Copy (extracted) stays.
+    let nodes = menus::edits_menu(&f, Fold::Edits);
+    assert_eq!(labels(&nodes), ["Paste", "Compare “x.txt” and “x.txt”"]);
+    // Read-only: Paste is disabled.
     f.access.read_only = true;
-    let nodes = menus::edits_menu(&f, Fold::Edits, false);
-    assert!(entry(&nodes, "Cut").disabled && entry(&nodes, "Paste").disabled);
-    assert!(entry(&nodes, "Delete").disabled && entry(&nodes, "Rename 3 items").disabled);
-    assert!(!entry(&nodes, "Copy").disabled);
-}
-
-/// Rename counts the selection in the forms the interface's language has for a count, such as Arabic's for two, and
-/// in the user's digit grouping.
-#[test]
-fn rename_counts_the_selection_in_the_languages_own_forms() {
-    use glint_model::format::plural;
-    use glint_model::i18n::{Language, speaking};
-    let _guard = testing::lock();
-    let mut f = folder_facts();
-    f.selected = 2;
-    let (menu, tip, two) = speaking(Language::Ar, || {
-        (
-            labels(&menus::edits_menu(&f, Fold::Edits, false)),
-            groups::rename_tip(2),
-            plural(2, "item"),
-        )
-    });
-    assert!(menu.iter().any(|label| label.contains(&two)), "{menu:?}");
-    assert!(tip.contains(&two), "{tip}");
-    assert_eq!(groups::rename_tip(1204), "Rename 1,204 items (F2)");
+    let nodes = menus::edits_menu(&f, Fold::Edits);
+    assert!(entry(&nodes, "Paste").disabled);
 }
 
 #[gpui_kit::test]
@@ -1196,7 +1132,7 @@ fn opening_a_menu_and_choosing_a_row_runs_it_and_escape_closes_it(cx: &mut TestA
 #[gpui_kit::test]
 fn a_menu_opens_above_its_button_and_the_second_press_of_a_double_click_only_closes_it(cx: &mut TestAppContext) {
     let _guard = testing::lock();
-    let mut rig = open(cx, false, 300.);
+    let mut rig = open(cx, false, 200.);
     rig.go("C:\\Work");
     rig.select(&["C:\\Work\\notes.txt"]);
     assert_eq!(rig.fold(), Fold::Edits);
@@ -1287,7 +1223,7 @@ fn what_each_fold_hides(cx: &mut TestAppContext) {
     let panes = ["preview", "dual", "palette"];
     let disk = ["disk-usage", "folder-sizes"];
     let views = ["view-list", "view-grid", "view-columns"];
-    let edits = ["cut", "copy", "paste", "rename", "delete"];
+    let edits = ["paste"];
     let (new, tools) = (rig.wide("new-folder"), rig.wide("tools"));
     for (fold, width) in rig.widths_of_the_folds() {
         rig.width(width);
@@ -1302,7 +1238,7 @@ fn what_each_fold_hides(cx: &mut TestAppContext) {
         there(&disk, Fold::Disk);
         there(&views, Fold::Views);
         there(&edits, Fold::Edits);
-        // What went is in a menu: the switches and the views in View, the rest in Tools, the edits in "…".
+        // What went is in a menu: the switches and the views in View, the rest in Tools, Paste in "…".
         assert_eq!(shown(&mut rig, &["view-menu"]).is_empty(), fold < Fold::Toggles);
         assert_eq!(shown(&mut rig, &["edits"]).is_empty(), fold < Fold::Edits);
         // The words go last, a menu's after a plain button's.
@@ -1324,7 +1260,7 @@ fn what_each_fold_hides(cx: &mut TestAppContext) {
         ["List", "Grid, with thumbnails", "Columns", "-"]
     );
     assert!(rig.present("View: list or grid, hidden items, preview pane, dual pane, compare panes"));
-    assert!(rig.present("Cut, copy, paste, rename, delete"));
+    assert!(rig.present("More"));
     testing::set_rtl(false);
 }
 
@@ -1364,31 +1300,25 @@ fn only_the_pictures_everybody_knows_stand_without_a_word(cx: &mut TestAppContex
                 .collect();
             let wordless: &[&str] = if fold < Fold::Words { &[] } else { &["New folder"] };
             assert_eq!(pictures, wordless, "at {fold:?} with {selected:?}");
-            // Alone between New folder and Tools, Paste's picture says little: it has its word there.
+            // Paste always keeps its word while words are shown, even when an item is selected.
             let paste = rig.pictures().contains(&"Paste (Ctrl+V)".to_string());
             if fold < Fold::Words {
-                assert_eq!(paste, !selected.is_empty(), "Paste at {fold:?}");
+                assert!(!paste, "Paste keeps its label at {fold:?}");
             }
         }
         // What a picture would say little of has its words in the menu of the "…", as soon as they have no room.
         let Some(&(_, width)) = widths.iter().find(|(fold, _)| *fold == Fold::More) else {
-            assert!(selected.is_empty(), "nothing to send to the other pane");
+            assert!(selected.is_empty(), "nothing to compare");
             continue;
         };
         rig.width(width);
-        assert_eq!(
-            rig.rows_of("edits"),
-            [
-                "Copy to the other pane",
-                "Move to the other pane",
-                "Compare “notes.txt” and “notes.txt”"
-            ]
-        );
+        assert_eq!(rig.rows_of("edits"), ["Compare “notes.txt” and “notes.txt”"]);
     }
     testing::set_rtl(false);
 }
 
-/// A frame at a fold that doesn't fit would be seen: the buttons would jump as a file is selected.
+/// A frame at a fold that doesn't fit would be seen: selecting a comparable pair asks for a fold that fits from the
+/// very first frame, while selecting a single non-comparable file keeps the bar steady.
 #[gpui_kit::test]
 fn other_buttons_are_drawn_at_the_fold_that_fits_them_from_the_first_frame(cx: &mut TestAppContext) {
     let _guard = testing::lock();
@@ -1400,7 +1330,7 @@ fn other_buttons_are_drawn_at_the_fold_that_fits_them_from_the_first_frame(cx: &
         rig.width(f32::from(width));
         let before = rig.fold();
         explorer.update(&mut rig.cx, |e, cx| {
-            e.set_selection(vec!["C:\\Work\\notes.txt"], None, None, cx);
+            e.set_selection(vec!["C:\\Work\\notes.txt", "C:\\Work\\todo.txt"], None, None, cx);
         });
         rig.cx.update(TestWindowExt::render_frame);
         let first = rig.fold();
@@ -1410,7 +1340,7 @@ fn other_buttons_are_drawn_at_the_fold_that_fits_them_from_the_first_frame(cx: &
         rig.select(&[]);
         assert_eq!(rig.fold(), before, "and back, at {width}");
     }
-    assert!(changed > 0, "the selection's buttons never asked for another fold");
+    assert!(changed > 0, "Compare button asked for another fold at narrow widths");
     testing::set_rtl(false);
 }
 
@@ -1470,7 +1400,7 @@ fn every_control_has_a_name_and_no_two_share_one(cx: &mut TestAppContext) {
     rig.go("C:\\Other");
     rig.select(&["C:\\Other\\other.txt"]);
     let names = rig.buttons();
-    assert!(names.len() >= 20, "{names:?}");
+    assert!(names.len() >= 14, "{names:?}");
     let mut seen = std::collections::HashSet::new();
     for name in &names {
         assert_ne!(name, "");
@@ -1607,21 +1537,13 @@ fn in_arabic_the_bar_mirrors_and_the_tooltips_are_the_catalogs(cx: &mut TestAppC
         new.left() > palette.left(),
         "New folder {new:?} is at the start (right), the palette {palette:?} at the end"
     );
-    // Cut, Paste, hidden items and the preview pane are in the catalog with their keys.
-    for name in [
-        "Cut (Ctrl+X)",
-        "Paste (Ctrl+V)",
-        "Show hidden items (Ctrl+H)",
-        "Preview pane (Alt+P)",
-    ] {
+    // Paste, hidden items and the preview pane are in the catalog with their keys.
+    for name in ["Paste (Ctrl+V)", "Show hidden items (Ctrl+H)", "Preview pane (Alt+P)"] {
         assert!(rig.present(name), "{name}");
     }
-    // Cut and Copy keep their order along the reading direction: Cut is first, so it is right of Copy.
-    let cut = rig.find("Cut (Ctrl+X)").expect("cut").1;
+    // New folder and Paste keep their order along the reading direction: New folder is first, so it is right of Paste.
     let paste = rig.find("Paste (Ctrl+V)").expect("paste").1;
-    assert!(cut.left() > paste.left());
-    // A sentence nobody translated stays English, whatever the direction.
-    assert!(rig.present("Rename (F2) · Ctrl+Shift+R renames many"));
+    assert!(new.left() > paste.left());
     // Narrow, the fold still works mirrored.
     rig.width(300.);
     assert!(rig.fold() > Fold::Open);
@@ -2152,7 +2074,7 @@ fn search_results_drop_what_cant_act_on_them_and_keep_the_views(cx: &mut TestApp
         "tools",
     ];
     let here = shown(&mut rig, &ids);
-    assert_eq!(here, ["view-list", "copy", "tools"], "{here:?}");
+    assert_eq!(here, ["view-list", "tools"], "{here:?}");
     testing::set_rtl(false);
 }
 
@@ -2168,10 +2090,10 @@ fn the_other_panes_buttons_and_compare_come_only_when_they_apply(cx: &mut TestAp
     rig.go("C:\\Other");
     rig.act(Explorer::switch_pane);
     rig.select(&["C:\\Work\\todo.txt"]);
-    // A file with no namesake over there: send it, nothing to compare.
-    assert_eq!(shown(&mut rig, &ids), ["copy-other", "move-other"]);
+    // A file with no namesake over there: nothing to compare, and Copy/Move to other pane are disabled.
+    assert!(shown(&mut rig, &ids).is_empty());
     rig.select(&["C:\\Work\\notes.txt"]);
-    assert_eq!(shown(&mut rig, &ids), ["copy-other", "move-other", "compare"]);
+    assert_eq!(shown(&mut rig, &ids), ["compare"]);
     testing::set_rtl(false);
 }
 
@@ -2184,7 +2106,7 @@ fn no_menu_of_the_dock_has_a_greyed_row_where_nothing_is_selected() {
     for fold in Fold::ALL {
         assert!(!greyed(&menus::tools_menu(&f, &[], fold, false)), "tools at {fold:?}");
         assert!(!greyed(&menus::view_menu(&f, fold)), "view at {fold:?}");
-        assert!(!greyed(&menus::edits_menu(&f, fold, true)), "… at {fold:?}");
+        assert!(!greyed(&menus::edits_menu(&f, fold)), "… at {fold:?}");
     }
     assert!(!greyed(&menus::new_menu(&[], Vec::new())));
     // The tile sizes at either end offer only the step that exists.
@@ -2249,17 +2171,17 @@ fn the_dock_draws_with_motion_on_while_buttons_come_and_go(cx: &mut TestAppConte
     let mut rig = open(cx, false, WIDE);
     rig.cx.update(|_, cx| cx.set_reduce_motion(false));
     rig.go("C:\\Work");
-    rig.select(&["C:\\Work\\notes.txt"]);
+    rig.select(&["C:\\Work\\notes.txt", "C:\\Work\\todo.txt"]);
     for _ in 0..6 {
         rig.cx.update(TestWindowExt::render_frame);
         rig.cx.run_until_parked();
     }
-    assert!(rig.present("Cut (Ctrl+X)"));
+    assert!(rig.present("Compare “notes.txt” and “todo.txt” (Ctrl+M)"));
     rig.select(&[]);
     for _ in 0..6 {
         rig.cx.update(TestWindowExt::render_frame);
     }
-    assert!(!rig.present("Cut (Ctrl+X)"));
+    assert!(!rig.present("Compare “notes.txt” and “todo.txt” (Ctrl+M)"));
     rig.cx.update(|_, cx| cx.set_reduce_motion(true));
     testing::set_rtl(false);
 }

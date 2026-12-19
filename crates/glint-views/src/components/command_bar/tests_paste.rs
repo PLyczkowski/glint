@@ -111,7 +111,6 @@ impl Render for Shell {
 
 struct Rig {
     cx: VisualTestContext,
-    shell: Entity<Shell>,
     bar: Entity<CommandBar>,
     board: Board,
 }
@@ -159,12 +158,7 @@ fn open(cx: &mut TestAppContext, width: f32) -> Rig {
     let bar = shell.read_with(&visual, |shell, _| shell.bar.clone());
     widen(&visual);
     visual.update(|window, _| window.activate_window());
-    let mut rig = Rig {
-        cx: visual,
-        shell,
-        bar,
-        board,
-    };
+    let mut rig = Rig { cx: visual, bar, board };
     rig.settle();
     rig
 }
@@ -173,19 +167,6 @@ impl Rig {
     /// Draws until the bar stops changing (it measures, folds and draws again).
     fn settle(&mut self) {
         settle_bar(&mut self.cx, &self.bar);
-    }
-
-    fn width(&mut self, width: f32) {
-        self.shell.update(&mut self.cx, |shell, cx| {
-            shell.width = px(width);
-            cx.notify();
-        });
-        self.settle();
-    }
-
-    fn click(&mut self, id: &'static str) {
-        testing::click(&mut self.cx, id);
-        self.settle();
     }
 
     fn go(&mut self, path: &str) {
@@ -278,102 +259,22 @@ fn the_signature_changes_with_files_or_a_path_on_the_clipboard(cx: &mut TestAppC
     rig.put_on_clipboard(Clip::Empty);
     assert_eq!(rig.signature(), none);
     rig.put_on_clipboard(Clip::Path("C:\\Other".into()));
-    assert_ne!(rig.signature(), none, "a button more");
+    assert_eq!(rig.signature(), none, "copied path button is disabled");
 }
 
 const GO: &str = "Go to copied path";
 
 #[gpui_kit::test]
-fn a_copied_path_has_a_button_after_paste_while_it_leads_out_of_the_folder(cx: &mut TestAppContext) {
+fn copied_path_never_shows_a_command_bar_button(cx: &mut TestAppContext) {
     let _guard = testing::lock();
     let mut rig = open(cx, WIDE);
-    assert!(!rig.present(GO), "nothing is copied");
-    rig.put_on_clipboard(Clip::Path("C:\\Other".into()));
-    let (_, go) = rig.find(GO).expect("the button");
-    let (_, paste) = rig.find("Paste (Ctrl+V)").expect("Paste");
-    assert!(go.left() >= paste.right(), "{go:?} after {paste:?}");
-    let said = rig
-        .cx
-        .update(|window, _| window.find("go-to-copied").description().map(str::to_string));
-    assert_eq!(said.as_deref(), Some("Go to copied path (Ctrl+Shift+L): C:\\Other"));
-    rig.click("go-to-copied");
-    let here = rig
-        .cx
-        .update(|_, cx| explorer::explorer(cx).read(cx).current_location().text().into_owned());
-    assert_eq!(here, "C:\\Other");
-    assert!(!rig.present(GO), "it goes once there");
-    // The path of an item here was most likely copied here.
-    rig.put_on_clipboard(Clip::Path("C:\\Other\\x.txt".into()));
     assert!(!rig.present(GO));
-    rig.go("C:\\Work");
-    assert!(rig.present(GO));
-    rig.put_on_clipboard(Clip::Text(None));
-    assert!(!rig.present(GO), "other text is no path");
-}
-
-/// The second press of a double click on the button lands on whatever the new folder put there, so it presses nothing.
-#[gpui_kit::test]
-fn a_double_click_on_the_copied_paths_button_presses_nothing_else(cx: &mut TestAppContext) {
-    let _guard = testing::lock();
-    let mut rig = open(cx, WIDE);
     rig.put_on_clipboard(Clip::Path("C:\\Other".into()));
-    rig.click("go-to-copied");
-    let (_, tools) = rig.find("Tools").expect("Tools");
-    let opens = |rig: &mut Rig, click_count: usize| {
-        testing::press_at(&mut rig.cx, tools.center(), click_count);
-        rig.bar.read_with(&rig.cx, |bar, _| bar.menu_open())
-    };
-    assert!(!opens(&mut rig, 2), "the same double click");
-    assert!(opens(&mut rig, 1), "a press of its own");
-}
-
-/// The button changes nothing in the folder on screen, so it is there where Paste is greyed out or missing. On This PC
-/// it leads to a drive too, though the drives are on screen there.
-#[gpui_kit::test]
-fn the_copied_paths_button_is_in_every_place_but_the_recycle_bin(cx: &mut TestAppContext) {
-    let _guard = testing::lock();
-    let mut rig = open(cx, WIDE);
-    rig.put_on_clipboard(Clip::Path("D:\\".into()));
+    assert!(!rig.present(GO), "Go to copied path button is disabled");
     rig.go(ZIP);
-    assert!(rig.find("Paste (Ctrl+V)").is_some_and(|(disabled, _)| disabled));
-    assert!(rig.find(GO).is_some_and(|(disabled, _)| !disabled));
+    assert!(!rig.present(GO));
     rig.go(glint_model::paths::THIS_PC);
-    assert!(!rig.present("Paste (Ctrl+V)") && rig.present(GO));
+    assert!(!rig.present(GO));
     rig.go(glint_model::paths::RECYCLE_BIN);
-    assert!(rig.present("Restore") && !rig.present(GO));
-}
-
-/// It has its words wherever it is: on the button, then in the menu of the "…".
-#[gpui_kit::test]
-fn the_copied_paths_button_folds_into_the_menu_with_its_words(cx: &mut TestAppContext) {
-    let _guard = testing::lock();
-    let mut rig = open(cx, WIDE);
-    rig.put_on_clipboard(Clip::Path("C:\\Other".into()));
-    let mut seen = Vec::new();
-    for width in (200..=3200u16).rev().step_by(100) {
-        rig.width(f32::from(width));
-        let fold = rig.bar.read_with(&rig.cx, |bar, _| bar.fold());
-        assert_eq!(rig.present(GO), fold < Fold::More, "at {width}, {fold:?}");
-        if fold < Fold::More || seen.contains(&fold) {
-            continue;
-        }
-        seen.push(fold);
-        rig.click("edits");
-        let rows = rig.bar.read_with(&rig.cx, |bar, cx| {
-            let nodes = bar.menu_view().expect("the menu is open").read(cx).nodes();
-            nodes
-                .iter()
-                .filter_map(|node| match node {
-                    Node::Item(row) => Some(row.label.to_string()),
-                    _ => None,
-                })
-                .collect::<Vec<_>>()
-        });
-        let every: &[&str] = if fold < Fold::Edits { &[GO] } else { &["Paste", GO] };
-        assert_eq!(rows, every, "at {fold:?}");
-        rig.cx.update(|window, cx| window.press("escape", cx));
-        // A press on the button right after its menu closed is the one that closed it.
-        rig.cx.executor().advance_clock(SAME_PRESS * 2);
-    }
-    assert!(seen.contains(&Fold::More) && seen.contains(&Fold::Edits), "{seen:?}");
+    assert!(!rig.present(GO));
 }
