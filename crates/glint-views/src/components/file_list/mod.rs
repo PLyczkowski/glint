@@ -135,6 +135,37 @@ struct Resize {
     now: Option<f32>,
 }
 
+/// A column header pressed or dragged sideways to reorder columns.
+pub(super) struct Reorder {
+    pub id: ColumnId,
+    /// Pointer x when the button went down, in window pixels.
+    pub from_x: f32,
+    /// Pointer x now, in window pixels.
+    pub now_x: f32,
+    /// Original logical offset of `id` among the visible reorderable columns at drag start.
+    pub start_logical_x: f32,
+    /// True once the pointer has moved past the drag threshold.
+    pub dragging: bool,
+    /// Whether this view's columns are fixed (search results, Recycle Bin): clicks still sort, drags don't reorder.
+    pub fixed: bool,
+    /// Full column order when the press started.
+    pub initial: Vec<ColumnId>,
+    /// Live column order as columns swap during the drag.
+    pub order: Vec<ColumnId>,
+    /// Visible reorderable columns and their widths in display order.
+    pub visible: Vec<(ColumnId, f32)>,
+    /// Gap between neighboring columns, in pixels.
+    pub gap: f32,
+}
+
+/// One column's horizontal slide animation back into its layout slot.
+pub(super) struct ColumnTween {
+    /// Horizontal offset at `started`, in screen pixels.
+    pub from_dx: f32,
+    /// When the tween started.
+    pub started: Instant,
+}
+
 /// A press on a row of a selection of several: they stay selected until the button is released, so all of them can be
 /// dragged; released without a drag, the row alone is selected.
 struct Press {
@@ -336,6 +367,10 @@ pub(crate) struct Frame {
     pub a11y_active: bool,
     /// Theme tokens snapshotted once in `FileList::render` so `render_lines` does not re-clone them.
     pub tokens: Tokens,
+    /// Horizontal visual offsets for columns being dragged or tweening into new slots.
+    pub col_dx: Vec<(ColumnId, f32)>,
+    /// The column currently being dragged to reorder, if any.
+    pub dragging_col: Option<ColumnId>,
 }
 
 /// What a folder's row says of the folder before it is opened: it was read ahead when the pointer came to rest on
@@ -465,6 +500,10 @@ pub struct FileList {
     /// The width the list was last laid out at, measured by the canvas under it.
     width: Rc<Cell<f32>>,
     resizing: Option<Resize>,
+    /// A column header being pressed or dragged sideways to reorder columns.
+    reordering: Option<Reorder>,
+    /// Active horizontal slide animations for columns returning to their layout slots.
+    column_tweens: HashMap<ColumnId, ColumnTween>,
     /// Which rows were selected just now: their fill eases in.
     eased: calm::Eased,
     /// The header's right-click menu, while it is open.
@@ -546,6 +585,8 @@ impl FileList {
             frame: Rc::new(Frame::blank(cx)),
             width: Rc::new(Cell::new(0.)),
             resizing: None,
+            reordering: None,
+            column_tweens: HashMap::new(),
             eased: calm::Eased::default(),
             header_menu: None,
             header_dismissed: None,
@@ -989,10 +1030,19 @@ impl FileList {
         let width = self.width.get();
         let rems_wide = if width > 0. { width / rem } else { FIRST_WIDTH / rem };
         let color_labels = state::settings(cx).color_labels;
+        let source_columns = self
+            .reordering
+            .as_ref()
+            .filter(|r| r.dragging)
+            .map_or(view.columns.as_slice(), |r| r.order.as_slice());
         let columns: Vec<ColumnId> = if color_labels {
-            view.columns.clone()
+            source_columns.to_vec()
         } else {
-            view.columns.iter().copied().filter(|&c| c != ColumnId::Label).collect()
+            source_columns
+                .iter()
+                .copied()
+                .filter(|&c| c != ColumnId::Label)
+                .collect()
         };
         let mut tracks = layout::tracks_for(&columns, view.source.located(), rems_wide);
         let width_of = |id: ColumnId| f32::from(self.column_width(id.def().width, window, cx));
@@ -1131,6 +1181,8 @@ impl Frame {
             morph: None,
             a11y_active: cfg!(any(test, feature = "test-support")),
             tokens: theme::tokens(cx).clone(),
+            col_dx: Vec::new(),
+            dragging_col: None,
         }
     }
 
@@ -1180,8 +1232,15 @@ impl FileList {
             self.morph = Some(flying.clone());
             window.request_animation_frame();
         }
+        let (col_dx, animating_cols) = self.column_offsets(cx);
+        if animating_cols {
+            window.request_animation_frame();
+        }
+        let dragging_col = self.reordering.as_ref().filter(|r| r.dragging).map(|r| r.id);
         Rc::new(Frame {
             morph,
+            col_dx,
+            dragging_col,
             rows: view.rows.clone(),
             selected: view.selection.clone(),
             focus_path: view.selection.focus().map(Path::to_path_buf),
@@ -1409,11 +1468,21 @@ impl Render for FileList {
             .on_key_down(cx.listener(Self::on_key_down))
             .on_mouse_up(
                 MouseButton::Left,
-                cx.listener(|this, _: &MouseUpEvent, _, cx| this.release(cx)),
+                cx.listener(|this, _: &MouseUpEvent, _, cx| {
+                    if this.reordering.is_some() {
+                        this.end_reorder(cx);
+                    }
+                    this.release(cx);
+                }),
             )
             .on_mouse_up_out(
                 MouseButton::Left,
-                cx.listener(|this, _: &MouseUpEvent, _, cx| this.release(cx)),
+                cx.listener(|this, _: &MouseUpEvent, _, cx| {
+                    if this.reordering.is_some() {
+                        this.end_reorder(cx);
+                    }
+                    this.release(cx);
+                }),
             )
             .child(header)
             .child(area)
@@ -1449,6 +1518,35 @@ impl Render for FileList {
                         .on_mouse_up_out(
                             MouseButton::Left,
                             cx.listener(|this, _: &MouseUpEvent, _, cx| this.end_resize(cx)),
+                        ),
+                )
+            })
+            // While a column title is pressed or dragged, capture the pointer so clicking sorts and dragging reorders.
+            .when(self.reordering.is_some(), |this| {
+                let dragging = self.reordering.as_ref().is_some_and(|r| r.dragging);
+                this.child(
+                    div()
+                        .id("file-list-reordering")
+                        .absolute()
+                        .inset_0()
+                        .when(dragging, Styled::cursor_grabbing)
+                        .when(!dragging, Styled::cursor_pointer)
+                        .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
+                            this.drag_reorder(event.position.x, cx);
+                        }))
+                        .on_mouse_up(
+                            MouseButton::Left,
+                            cx.listener(|this, _: &MouseUpEvent, _, cx| {
+                                cx.stop_propagation();
+                                this.end_reorder(cx);
+                            }),
+                        )
+                        .on_mouse_up_out(
+                            MouseButton::Left,
+                            cx.listener(|this, _: &MouseUpEvent, _, cx| {
+                                cx.stop_propagation();
+                                this.end_reorder(cx);
+                            }),
                         ),
                 )
             })

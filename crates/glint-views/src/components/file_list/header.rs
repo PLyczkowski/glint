@@ -1,7 +1,7 @@
 //! The list's header: a button per column that sorts by it, the edges that resize the columns, and the menu on a
 //! right-click.
 
-use super::{FileList, FileListEvent, Frame, Resize, Source, TabView, Track, layout};
+use super::{ColumnTween, FileList, FileListEvent, Frame, Reorder, Resize, Source, TabView, Track, layout};
 use crate::components::menus::{Entry, MenuViewEvent, Node, OpenMenu, Opens, visible_items};
 use crate::explorer;
 use crate::kit::prelude::*;
@@ -22,6 +22,102 @@ const SAME_PRESS: Duration = Duration::from_millis(300);
 const EDGE_WIDTH: f32 = 2.;
 const EDGE_OUTSET: f32 = 2.5;
 
+/// Horizontal pointer movement before pressing a column header becomes a reorder drag (pixels).
+const REORDER_THRESHOLD: f32 = 5.;
+
+/// Duration of a column's horizontal slide animation into its new slot.
+const TWEEN_DURATION: Duration = Duration::from_millis(160);
+
+fn ease_out_cubic(t: f32) -> f32 {
+    let inv = 1. - t.clamp(0., 1.);
+    1. - inv * inv * inv
+}
+
+/// Logical start offset and width of each visible reorderable column, starting from 0.
+fn slot_positions(visible: &[(ColumnId, f32)], gap: f32) -> Vec<(ColumnId, f32, f32)> {
+    let mut x = 0.;
+    visible
+        .iter()
+        .map(|&(id, width)| {
+            let entry = (id, x, width);
+            x += width + gap;
+            entry
+        })
+        .collect()
+}
+
+/// Total logical span of the visible reorderable columns including gaps.
+fn visible_span(visible: &[(ColumnId, f32)], gap: f32) -> f32 {
+    if visible.is_empty() {
+        return 0.;
+    }
+    let widths: f32 = visible.iter().map(|&(_, w)| w).sum();
+    widths + gap * (visible.len().saturating_sub(1) as f32)
+}
+
+/// Screen-space horizontal offset for the actively dragged column relative to its current layout slot.
+fn drag_screen_dx(reorder: &Reorder, rtl: bool) -> Option<f32> {
+    let &(_, cur_l, drag_w) = slot_positions(&reorder.visible, reorder.gap)
+        .iter()
+        .find(|&&(id, _, _)| id == reorder.id)?;
+    let logical_delta = if rtl {
+        reorder.from_x - reorder.now_x
+    } else {
+        reorder.now_x - reorder.from_x
+    };
+    let max_x = (visible_span(&reorder.visible, reorder.gap) - drag_w).max(0.);
+    let desired = (reorder.start_logical_x + logical_delta).clamp(0., max_x);
+    let logical_dx = desired - cur_l;
+    Some(if rtl { -logical_dx } else { logical_dx })
+}
+
+/// Finds the slot index minimizing the distance between `drag_center` and the dragged column's center at that slot.
+/// Hysteresis-free and exact for columns of unequal widths.
+fn target_slot(visible: &[(ColumnId, f32)], drag_id: ColumnId, desired_logical_x: f32, gap: f32) -> Option<usize> {
+    let (_, drag_w) = *visible.iter().find(|&&(id, _)| id == drag_id)?;
+    let others: Vec<(ColumnId, f32)> = visible.iter().copied().filter(|&(id, _)| id != drag_id).collect();
+    let drag_center = desired_logical_x + drag_w * 0.5;
+    let mut best = (0usize, f32::INFINITY);
+    let mut before = 0.;
+    for slot in 0..=others.len() {
+        let candidate_center = before + drag_w * 0.5;
+        let dist = (drag_center - candidate_center).abs();
+        if dist < best.1 {
+            best = (slot, dist);
+        }
+        if let Some(&(_, w)) = others.get(slot) {
+            before += w + gap;
+        }
+    }
+    Some(best.0)
+}
+
+/// Writes `new_visible` back into the exact positions previously occupied by those column ids in `order`,
+/// keeping hidden columns right where they belong.
+fn apply_visible_order(order: &mut [ColumnId], new_visible: &[ColumnId]) {
+    let mut next = new_visible.iter().copied();
+    for slot in order.iter_mut() {
+        if new_visible.contains(slot)
+            && let Some(id) = next.next()
+        {
+            *slot = id;
+        }
+    }
+}
+
+fn current_tween_dx(tween: &ColumnTween, now: Instant, reduce_motion: bool) -> Option<f32> {
+    if reduce_motion {
+        return None;
+    }
+    let elapsed = now.saturating_duration_since(tween.started);
+    if elapsed >= TWEEN_DURATION {
+        return None;
+    }
+    let progress = ease_out_cubic(elapsed.as_secs_f32() / TWEEN_DURATION.as_secs_f32());
+    let dx = tween.from_dx * (1. - progress);
+    (dx.abs() > 0.25).then_some(dx)
+}
+
 impl FileList {
     /// The header row: the Name button, where each item is (in a list of items from many folders), and a
     /// button for each column, in the widths the rows use.
@@ -31,7 +127,7 @@ impl FileList {
         for track in &frame.tracks {
             match *track {
                 Track::Name => cells.push(
-                    Self::sort_cell(SortKey::Name, &t!("Name"), sort, None, None, t, cx)
+                    Self::sort_cell(SortKey::Name, &t!("Name"), sort, None, None, None, false, t, cx)
                         .flex_1()
                         .min_w_0()
                         .test_support()
@@ -66,11 +162,23 @@ impl FileList {
                     } else {
                         i18n::translate(def.label)
                     };
+                    let dx = frame.col_dx.iter().find(|(col, _)| *col == id).map(|&(_, d)| d);
+                    let dragged = frame.dragging_col == Some(id);
                     cells.push(
-                        Self::sort_cell(def.sort, &label, sort, Some((id, def.width)), Some(width), t, cx)
-                            .when(def.end, Styled::justify_end)
-                            .test_support()
-                            .into_any_element(),
+                        Self::sort_cell(
+                            def.sort,
+                            &label,
+                            sort,
+                            Some((id, def.width)),
+                            Some(width),
+                            dx,
+                            dragged,
+                            t,
+                            cx,
+                        )
+                        .when(def.end, Styled::justify_end)
+                        .test_support()
+                        .into_any_element(),
                     );
                 }
             }
@@ -102,12 +210,15 @@ impl FileList {
 
     /// A header cell: a button that sorts by `key`, with the arrow when it is the sort, and the edge that
     /// resizes the column when it is one.
+    #[allow(clippy::too_many_arguments)]
     fn sort_cell(
         key: SortKey,
         label: &SharedString,
         sort: Sort,
         column: Option<(ColumnId, Column)>,
         width: Option<Pixels>,
+        dx: Option<f32>,
+        dragged: bool,
         t: &Tokens,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
@@ -125,21 +236,40 @@ impl FileList {
             .relative()
             .h_full()
             .gap(space(1.))
-            .cursor_pointer()
-            .hover(|style| style.text_color(t.foreground))
-            .when(active, |this| this.text_color(t.foreground))
-            .tooltip({
-                let tip = t!("Sort by {name}", name = label.to_lowercase());
-                move |window, cx| tooltip(tip.clone(), window, cx)
+            .when(dragged, |this| {
+                this.cursor_grabbing()
+                    .bg(t.popover)
+                    .rounded(theme::size::RADIUS_SM)
+                    .border_1()
+                    .border_color(t.primary.opacity(0.6))
+                    .text_color(t.foreground)
             })
-            .on_click(cx.listener(move |this, _, _, cx| this.sort_by(key, cx)))
+            .when(!dragged, |this| {
+                this.cursor_pointer().hover(|style| style.text_color(t.foreground))
+            })
+            .when(active, |this| this.text_color(t.foreground))
+            .when(!dragged, |this| {
+                let tip = t!("Sort by {name}", name = label.to_lowercase());
+                this.tooltip(move |window, cx| tooltip(tip.clone(), window, cx))
+            })
+            .when_some(dx, |this, dx| this.paint_offset(px(dx), px(0.)))
             .child(div().min_w_0().truncate().child(isolate(label.clone())))
             .when(active, |this| this.child(icon(arrow).size(rems(0.875)).flex_none()));
         if let Some(width) = width {
             cell = cell.w(width).flex_none();
         }
         if let Some((id, name)) = column {
-            cell = cell.child(Self::column_edge(id, name, label, t, cx));
+            cell = cell
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                        cx.stop_propagation();
+                        this.start_reorder(id, event.position.x, window, cx);
+                    }),
+                )
+                .child(Self::column_edge(id, name, label, t, cx));
+        } else {
+            cell = cell.on_click(cx.listener(move |this, _, _, cx| this.sort_by(key, cx)));
         }
         cell
     }
@@ -235,6 +365,168 @@ impl FileList {
             });
         }
         cx.notify();
+    }
+
+    /// A press on a column title: remember where it started so a short click sorts and a sideways drag reorders.
+    fn start_reorder(&mut self, id: ColumnId, x: Pixels, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(view) = self.read_tab(cx) else { return };
+        let visible: Vec<(ColumnId, f32)> = self
+            .tracks(&view, window, cx)
+            .into_iter()
+            .filter_map(|track| match track {
+                Track::Column { id, width } => Some((id, f32::from(width))),
+                Track::Name | Track::Where => None,
+            })
+            .collect();
+        let gap = f32::from(space(3.).to_pixels(window.rem_size()));
+        let Some(&(_, start_logical_x, _)) = slot_positions(&visible, gap).iter().find(|&&(col, _, _)| col == id)
+        else {
+            return;
+        };
+        let fixed = view.find.is_some() || view.source.recycled();
+        let px_x = f32::from(x);
+        self.reordering = Some(Reorder {
+            id,
+            from_x: px_x,
+            now_x: px_x,
+            start_logical_x,
+            dragging: false,
+            fixed,
+            initial: view.columns.clone(),
+            order: view.columns,
+            visible,
+            gap,
+        });
+        cx.notify();
+    }
+
+    /// The pointer moved while a column title is held: reorder slots live and start slide tweens for swapped neighbors.
+    pub(super) fn drag_reorder(&mut self, x: Pixels, cx: &mut Context<Self>) {
+        let Some(reorder) = self.reordering.as_mut() else {
+            return;
+        };
+        let px_x = f32::from(x);
+        reorder.now_x = px_x;
+        if reorder.fixed || reorder.visible.len() <= 1 {
+            return;
+        }
+        if !reorder.dragging {
+            if (px_x - reorder.from_x).abs() < REORDER_THRESHOLD {
+                return;
+            }
+            reorder.dragging = true;
+            // Clear any stale settle tween on the column being grabbed again.
+            self.column_tweens.remove(&reorder.id);
+        }
+        let rtl = i18n::is_rtl();
+        let logical_delta = if rtl {
+            reorder.from_x - px_x
+        } else {
+            px_x - reorder.from_x
+        };
+        let Some(&(_, drag_w)) = reorder.visible.iter().find(|&&(id, _)| id == reorder.id) else {
+            return;
+        };
+        let max_x = (visible_span(&reorder.visible, reorder.gap) - drag_w).max(0.);
+        let desired_logical_x = (reorder.start_logical_x + logical_delta).clamp(0., max_x);
+        let Some(target) = target_slot(&reorder.visible, reorder.id, desired_logical_x, reorder.gap) else {
+            return;
+        };
+        let current_idx = reorder.visible.iter().position(|&(id, _)| id == reorder.id);
+        if current_idx != Some(target) {
+            let now = cx.background_executor().now();
+            let reduce_motion = cx.reduce_motion();
+            let old_positions = slot_positions(&reorder.visible, reorder.gap);
+            let drag_entry = reorder.visible.remove(current_idx.unwrap_or(0));
+            reorder.visible.insert(target, drag_entry);
+            let new_visible_ids: Vec<ColumnId> = reorder.visible.iter().map(|&(id, _)| id).collect();
+            apply_visible_order(&mut reorder.order, &new_visible_ids);
+            if !reduce_motion {
+                let new_positions = slot_positions(&reorder.visible, reorder.gap);
+                for &(col, old_l, _) in &old_positions {
+                    if col == reorder.id {
+                        continue;
+                    }
+                    let Some(&(_, new_l, _)) = new_positions.iter().find(|&&(id, _, _)| id == col) else {
+                        continue;
+                    };
+                    if (old_l - new_l).abs() <= 0.5 {
+                        continue;
+                    }
+                    let cur_dx = self
+                        .column_tweens
+                        .get(&col)
+                        .and_then(|tween| current_tween_dx(tween, now, reduce_motion))
+                        .unwrap_or(0.);
+                    let old_screen = if rtl { -old_l } else { old_l };
+                    let new_screen = if rtl { -new_l } else { new_l };
+                    self.column_tweens.insert(
+                        col,
+                        ColumnTween {
+                            from_dx: (old_screen + cur_dx) - new_screen,
+                            started: now,
+                        },
+                    );
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    /// The column title is released: click sorts if not dragged; drag settles smoothly and saves the new order.
+    pub(super) fn end_reorder(&mut self, cx: &mut Context<Self>) {
+        let Some(reorder) = self.reordering.take() else { return };
+        if !reorder.dragging {
+            self.sort_by(reorder.id.def().sort, cx);
+            return;
+        }
+        let rtl = i18n::is_rtl();
+        let reduce_motion = cx.reduce_motion();
+        if !reduce_motion
+            && let Some(dx) = drag_screen_dx(&reorder, rtl)
+            && dx.abs() > 0.5
+        {
+            self.column_tweens.insert(
+                reorder.id,
+                ColumnTween {
+                    from_dx: dx,
+                    started: cx.background_executor().now(),
+                },
+            );
+        }
+        if reorder.order != reorder.initial {
+            cx.emit(FileListEvent::SetColumns { columns: reorder.order });
+        }
+        cx.notify();
+    }
+
+    /// Current horizontal offsets for all tweening columns and the actively dragged column.
+    /// Returns `(offsets, needs_animation_frame)`.
+    pub(super) fn column_offsets(&mut self, cx: &App) -> (Vec<(ColumnId, f32)>, bool) {
+        let reduce_motion = cx.reduce_motion();
+        if reduce_motion {
+            self.column_tweens.clear();
+        }
+        let now = cx.background_executor().now();
+        let mut offsets = Vec::new();
+        self.column_tweens.retain(|&col, tween| {
+            if let Some(dx) = current_tween_dx(tween, now, reduce_motion) {
+                offsets.push((col, dx));
+                true
+            } else {
+                false
+            }
+        });
+        let animating = !self.column_tweens.is_empty();
+        if let Some(reorder) = self.reordering.as_ref().filter(|r| r.dragging)
+            && let Some(dx) = drag_screen_dx(reorder, i18n::is_rtl())
+        {
+            offsets.retain(|&(col, _)| col != reorder.id);
+            if dx.abs() > 0.25 {
+                offsets.push((reorder.id, dx));
+            }
+        }
+        (offsets, animating)
     }
 
     /// A click on a header button: the first click sorts by it (the biggest, longest or newest first where that is what
@@ -402,11 +694,21 @@ struct HeaderMenu {
 }
 
 impl HeaderMenu {
-    /// The columns shown with `id` added, in their usual order.
+    /// The columns shown with `id` added: keeps their usual order when they are in it, or appends when reordered.
     fn with_column(&self, id: ColumnId) -> Vec<ColumnId> {
-        let mut all: Vec<&str> = self.columns.iter().map(|c| c.as_str()).collect();
-        all.push(id.as_str());
-        glint_model::columns::in_order(&all)
+        if self.columns.contains(&id) {
+            return self.columns.clone();
+        }
+        let as_text: Vec<&str> = self.columns.iter().map(|c| c.as_str()).collect();
+        if glint_model::columns::in_order(&as_text) == self.columns {
+            let mut all = as_text;
+            all.push(id.as_str());
+            glint_model::columns::in_order(&all)
+        } else {
+            let mut next = self.columns.clone();
+            next.push(id);
+            next
+        }
     }
 
     /// The rows, each carrying what choosing it does.
@@ -531,5 +833,62 @@ mod tests {
             })
             .unwrap_or_default();
         assert!(group_by.iter().any(|label| label == "Label"), "{group_by:?}");
+    }
+
+    #[test]
+    fn target_slot_handles_equal_and_unequal_widths_without_hysteresis() {
+        // Equal widths: [A(100), B(100), C(100)], gap 12.
+        let eq = [
+            (ColumnId::Modified, 100.),
+            (ColumnId::Type, 100.),
+            (ColumnId::Size, 100.),
+        ];
+        assert_eq!(target_slot(&eq, ColumnId::Modified, 0., 12.), Some(0));
+        assert_eq!(target_slot(&eq, ColumnId::Modified, 55., 12.), Some(0));
+        assert_eq!(target_slot(&eq, ColumnId::Modified, 57., 12.), Some(1));
+        assert_eq!(target_slot(&eq, ColumnId::Modified, 170., 12.), Some(2));
+
+        // Unequal widths: [A(60), B(200)], gap 12. Candidate centers are 30 and 242 -> midpoint 136.
+        let uneq = [(ColumnId::Size, 60.), (ColumnId::Modified, 200.)];
+        assert_eq!(target_slot(&uneq, ColumnId::Size, 105., 12.), Some(0)); // center 135
+        assert_eq!(target_slot(&uneq, ColumnId::Size, 107., 12.), Some(1)); // center 137
+    }
+
+    #[test]
+    fn apply_visible_order_preserves_hidden_columns() {
+        let mut order = vec![ColumnId::Modified, ColumnId::Taken, ColumnId::Type, ColumnId::Size];
+        apply_visible_order(&mut order, &[ColumnId::Size, ColumnId::Modified, ColumnId::Type]);
+        assert_eq!(
+            order,
+            vec![ColumnId::Size, ColumnId::Taken, ColumnId::Modified, ColumnId::Type]
+        );
+    }
+
+    #[test]
+    fn with_column_preserves_custom_order_and_inserts_into_default_order() {
+        let custom = HeaderMenu {
+            columns: vec![ColumnId::Size, ColumnId::Modified, ColumnId::Type],
+            sort: Sort {
+                key: SortKey::Name,
+                desc: false,
+            },
+            group: GroupBy::None,
+            fixed: false,
+            color_labels: false,
+            like_others: None,
+        };
+        assert_eq!(
+            custom.with_column(ColumnId::Taken),
+            vec![ColumnId::Size, ColumnId::Modified, ColumnId::Type, ColumnId::Taken]
+        );
+
+        let default_order = HeaderMenu {
+            columns: vec![ColumnId::Modified, ColumnId::Type, ColumnId::Size],
+            ..custom
+        };
+        assert_eq!(
+            default_order.with_column(ColumnId::Taken),
+            vec![ColumnId::Modified, ColumnId::Taken, ColumnId::Type, ColumnId::Size]
+        );
     }
 }

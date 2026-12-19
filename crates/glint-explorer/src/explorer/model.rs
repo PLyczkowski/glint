@@ -17,7 +17,7 @@ use super::tab::Tab;
 use super::types::{Drive, ExplorerEvent, KnownFolder, KnownId, Pane, TabId, ViewMode, tab_name};
 use crate::core_bridge::{self, CoreEvent};
 use crate::state::UiState;
-use glint_model::columns::{ColumnId, FolderKind, FolderPlace, folder_kind_of, in_order};
+use glint_model::columns::{ColumnId, FolderKind, FolderPlace, folder_kind_of, parse_columns};
 use glint_model::entries::{FileEntry, Sort};
 use glint_model::format::now_ms;
 use glint_model::grid::zoom_tiles;
@@ -745,7 +745,7 @@ impl Explorer {
                 None if per_folder => tab.kind.def().columns.iter().map(|c| c.as_str()).collect(),
                 None => prefs.list_columns.iter().map(|c| c.as_str()).collect(),
             };
-            in_order(&chosen)
+            parse_columns(&chosen)
         };
         let sort = (!find && per_folder)
             .then(|| own.and_then(|v| v.sort).or_else(|| tab.kind.def().sort))

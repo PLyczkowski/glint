@@ -820,30 +820,43 @@ fn track_cells(mut fill: Stateful<Div>, row: &RowCtx, read: &RowRead, text: &Row
                         .tooltip(move |window, cx| tooltip_under(title.clone(), window, cx)),
                 )
             }
-            Track::Column { id, width } => fill.child(match id {
-                ColumnId::Modified => date_cell(
-                    i,
-                    width,
-                    text.date_text.clone(),
-                    (entry.modified, frame.source.recycled()),
-                    text.hot,
-                    muted,
-                    t,
-                ),
-                ColumnId::Type => text_cell(width, type_label(entry), false, muted),
-                // What photos, videos and songs say about themselves, empty until read.
-                ColumnId::Taken => taken_cell(i, width, media, t),
-                ColumnId::Dimensions => text_cell(width, media.dimensions.clone(), false, muted),
-                ColumnId::Duration => text_cell(width, media.duration.clone(), true, muted),
-                ColumnId::Artist => said_cell(("file-list-artist", i), width, media.artist.clone(), muted),
-                ColumnId::Album => said_cell(("file-list-album", i), width, media.album.clone(), muted),
-                ColumnId::Size => size_cell(width, text.size_text.clone(), text.percent, muted, t),
-                // The marks', drawn only for an item whose marks are read and not empty.
-                ColumnId::Label => label_cell(i, width, marked, t),
-                // `box_px` is 1.25 rem: the text size's rem, for the chips' estimated widths.
-                ColumnId::Tags => tags_cell(i, width, marked, frame.box_px / 1.25, t),
-                ColumnId::Comment => comment_cell(i, width, marked, t),
-            }),
+            Track::Column { id, width } => {
+                let cell = match id {
+                    ColumnId::Modified => date_cell(
+                        i,
+                        width,
+                        text.date_text.clone(),
+                        (entry.modified, frame.source.recycled()),
+                        text.hot,
+                        muted,
+                        t,
+                    ),
+                    ColumnId::Type => text_cell(width, type_label(entry), false, muted),
+                    // What photos, videos and songs say about themselves, empty until read.
+                    ColumnId::Taken => taken_cell(i, width, media, t),
+                    ColumnId::Dimensions => text_cell(width, media.dimensions.clone(), false, muted),
+                    ColumnId::Duration => text_cell(width, media.duration.clone(), true, muted),
+                    ColumnId::Artist => said_cell(("file-list-artist", i), width, media.artist.clone(), muted),
+                    ColumnId::Album => said_cell(("file-list-album", i), width, media.album.clone(), muted),
+                    ColumnId::Size => size_cell(width, text.size_text.clone(), text.percent, muted, t),
+                    // The marks', drawn only for an item whose marks are read and not empty.
+                    ColumnId::Label => label_cell(i, width, marked, t),
+                    // `box_px` is 1.25 rem: the text size's rem, for the chips' estimated widths.
+                    ColumnId::Tags => tags_cell(i, width, marked, frame.box_px / 1.25, t),
+                    ColumnId::Comment => comment_cell(i, width, marked, t),
+                };
+                if let Some(&(_, dx)) = frame.col_dx.iter().find(|(col, _)| *col == id) {
+                    fill.child(
+                        row_start()
+                            .w(width)
+                            .flex_none()
+                            .paint_offset(px(dx), px(0.))
+                            .child(cell),
+                    )
+                } else {
+                    fill.child(cell)
+                }
+            }
         };
     }
     fill

@@ -890,6 +890,68 @@ fn dragging_a_column_edge_resizes_it_and_the_width_is_kept_in_the_settings(cx: &
 }
 
 #[gpui_kit::test]
+fn dragging_a_column_header_reorders_columns_live_with_tween_and_emits_new_order(cx: &mut TestAppContext) {
+    let _guard = testing::lock();
+    let mut ui = open(cx, &small_disk(), "C:\\x");
+    ui.visual.update(|_, cx| cx.set_reduce_motion(false));
+    ui.frame();
+    // Default columns: Modified, Type, Size.
+    let (size_center, modified_center) = ui.visual.update(|window, _| {
+        (
+            window.find("file-list-sort-Size").bounds().center(),
+            window.find("file-list-sort-Modified").bounds().center(),
+        )
+    });
+    // Press on Size header, render overlay, then drag left onto Modified.
+    ui.visual.update(|window, cx| {
+        window.dispatch_event(
+            PlatformInput::MouseDown(MouseDownEvent {
+                button: MouseButton::Left,
+                position: size_center,
+                modifiers: Modifiers::default(),
+                click_count: 1,
+                first_mouse: false,
+            }),
+            cx,
+        );
+    });
+    ui.frame();
+    ui.visual.update(|window, cx| {
+        window.dispatch_event(
+            PlatformInput::MouseMove(MouseMoveEvent {
+                position: modified_center,
+                pressed_button: Some(MouseButton::Left),
+                modifiers: Modifiers::default(),
+            }),
+            cx,
+        );
+    });
+    ui.frame();
+    // Neighboring columns should now have active horizontal slide tweens.
+    let tweening = ui.list.read_with(&ui.visual, |list, _| !list.column_tweens.is_empty());
+    assert!(tweening, "swapped neighbors should tween into their new slots");
+    // Releasing emits the reordered columns.
+    ui.visual.update(|window, cx| {
+        window.dispatch_event(
+            PlatformInput::MouseUp(MouseUpEvent {
+                button: MouseButton::Left,
+                position: modified_center,
+                modifiers: Modifiers::default(),
+                click_count: 1,
+            }),
+            cx,
+        );
+    });
+    ui.frame();
+    assert_eq!(
+        ui.events().last(),
+        Some(&FileListEvent::SetColumns {
+            columns: vec![ColumnId::Size, ColumnId::Modified, ColumnId::Type]
+        })
+    );
+}
+
+#[gpui_kit::test]
 fn a_narrow_list_leaves_columns_out_as_the_web_did(cx: &mut TestAppContext) {
     let _guard = testing::lock();
     let mut ui = open(cx, &small_disk(), "C:\\x");

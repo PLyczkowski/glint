@@ -272,6 +272,19 @@ pub fn in_order<S: AsRef<str>>(columns: &[S]) -> Vec<ColumnId> {
         .collect()
 }
 
+/// Parses saved column ids while preserving their saved order (unknown ones and duplicates are dropped).
+pub fn parse_columns<S: AsRef<str>>(columns: &[S]) -> Vec<ColumnId> {
+    let mut parsed = Vec::with_capacity(columns.len());
+    for raw in columns {
+        if let Some(&id) = COLUMN_ORDER.iter().find(|id| id.as_str() == raw.as_ref())
+            && !parsed.contains(&id)
+        {
+            parsed.push(id);
+        }
+    }
+    parsed
+}
+
 /// Kinds of folder, each with the columns (and sort) it opens with until it's given its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FolderKind {
@@ -610,6 +623,14 @@ mod tests {
         assert_eq!(
             in_order(&["size", "type", "bogus", "modified"]),
             vec![ColumnId::Modified, ColumnId::Type, ColumnId::Size]
+        );
+    }
+
+    #[test]
+    fn parse_columns_preserves_saved_order() {
+        assert_eq!(
+            parse_columns(&["size", "modified", "bogus", "size", "type"]),
+            vec![ColumnId::Size, ColumnId::Modified, ColumnId::Type]
         );
     }
 
