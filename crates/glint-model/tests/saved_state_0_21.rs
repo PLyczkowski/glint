@@ -205,6 +205,7 @@ fn expected() -> AppState {
                 sidebar_tiles: false,
                 // Newer than the file.
                 horizontal_tabs: false,
+                windows_tab_icons: false,
                 shown: true,
             },
             file_ops: FileOpSettings {

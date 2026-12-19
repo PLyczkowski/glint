@@ -318,6 +318,11 @@ pub const SEARCH: &[Entry] = &[
     ),
     entry(
         Page::Files,
+        glint_model::english!("Windows icons in tabs"),
+        "tabs icons shell folder drive explorer system downloads desktop",
+    ),
+    entry(
+        Page::Files,
         glint_model::english!("Copy and move with Glint's queue"),
         "copy queue transfers paste",
     ),

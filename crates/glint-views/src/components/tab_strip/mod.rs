@@ -9,6 +9,7 @@
 //! opens its folder in a window of its own and closes, unless it is the last tab. Whatever takes a tab says so with
 //! `drop_taken`.
 
+use crate::components::file_grid::thumbnail::{self, Look, Thumbnails, Want};
 use crate::components::menus::{Entry, Node};
 use crate::components::peek_card::PeekHost;
 use crate::components::this_pc::drive_title;
@@ -20,6 +21,7 @@ use glint_model::location::{Location, Place};
 use glint_model::paths::is_shadow_path;
 use std::cell::Cell;
 use std::collections::HashMap;
+use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
@@ -164,6 +166,9 @@ struct TabData {
     /// The folder the tab's peek card is about, when it has one: a tab on a folder, not a search or a place that
     /// is no folder (This PC, the Recycle Bin, Recent, the Gallery).
     peek: Option<Location>,
+    /// The disk path to ask Windows for a shell icon when `windows_tab_icons` is enabled (folders and drives,
+    /// excluding virtual views, archives, and shadow copies).
+    shell_path: Option<PathBuf>,
 }
 
 /// A pane's strip as drawn.
@@ -281,6 +286,17 @@ fn tab_data(explorer: &Explorer, id: TabId) -> TabData {
                     && !t.location.is_gallery()
             })
             .map(|t| t.location.clone()),
+        shell_path: tab
+            .filter(|t| {
+                t.find.is_none()
+                    && !t.is_this_pc()
+                    && !t.is_recycle_bin()
+                    && !t.location.is_recent()
+                    && !t.location.is_gallery()
+                    && !t.location.in_archive_path()
+                    && !is_shadow_path(&t.location.text())
+            })
+            .map(|t| t.location.to_path_buf()),
     }
 }
 
@@ -524,6 +540,14 @@ pub struct TabStrip {
     close_focus: HashMap<TabId, FocusHandle>,
     /// The card a background tab shows when the pointer rests on it: what its folder holds.
     peek: Entity<PeekHost>,
+    /// Shared thumbnail/shell-icon service, used for Windows folder and drive icons on tabs.
+    thumbs: Entity<Thumbnails>,
+    /// Fingerprint of the last shell-icon set requested from `thumbs` (`0` when disabled or empty).
+    icons_shown: Cell<u64>,
+    /// Last window scale factor seen during render, for crisp shell icon sizing.
+    scale: f32,
+    /// Cached value of `settings.sidebar.windows_tab_icons` for the current render pass.
+    windows_icons: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -538,9 +562,19 @@ impl TabStrip {
         Self::with_layout(StripLayout::Horizontal(pane), window, cx)
     }
 
-    fn with_layout(layout: StripLayout, _window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn with_layout(layout: StripLayout, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let explorer = explorer::explorer(cx);
-        let subscriptions = vec![cx.observe(&explorer, |_, _, cx| cx.notify())];
+        let thumbs = thumbnail::thumbnails(cx);
+        let viewer = cx.entity_id();
+        let release_thumbs = thumbs.clone();
+        let subscriptions = vec![
+            cx.observe(&explorer, |_, _, cx| cx.notify()),
+            cx.observe(&thumbs, |_, _, cx| cx.notify()),
+            cx.observe_global::<state::UiState>(|_, cx| cx.notify()),
+            cx.on_release(move |_, cx| {
+                release_thumbs.update(cx, |thumbs, cx| thumbs.release(viewer, cx));
+            }),
+        ];
         let peek = {
             let explorer = explorer.clone();
             cx.new(|cx| PeekHost::new(explorer, cx))
@@ -561,8 +595,54 @@ impl TabStrip {
             focus: HashMap::new(),
             close_focus: HashMap::new(),
             peek,
+            thumbs,
+            icons_shown: Cell::new(0),
+            scale: window.scale_factor(),
+            windows_icons: state::settings(cx).sidebar.windows_tab_icons,
             _subscriptions: subscriptions,
         }
+    }
+
+    /// Tells the shared thumbnail service which disk paths need Windows shell icons for this strip,
+    /// or releases them when the setting is off.
+    fn sync_shell_icons(&self, panes: &[PaneData], window: &mut Window, cx: &mut Context<Self>) {
+        let viewer = cx.entity_id();
+        if !self.windows_icons {
+            if self.icons_shown.get() != 0 {
+                self.icons_shown.set(0);
+                self.thumbs.update(cx, |thumbs, cx| thumbs.release(viewer, cx));
+            }
+            release_images(window, self.thumbs.update(cx, |thumbs, _| thumbs.take_evicted()));
+            return;
+        }
+        let square = f32::from(theme::rem_size(cx) * 1.125);
+        let scale = self.scale;
+        let visible_panes: Vec<&PaneData> = match self.layout {
+            StripLayout::Vertical => panes.iter().collect(),
+            StripLayout::Horizontal(only) => panes.iter().filter(|p| p.index == only).collect(),
+        };
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        (square.to_bits(), scale.to_bits()).hash(&mut hasher);
+        for pane in &visible_panes {
+            for tab in &pane.tabs {
+                if let Some(path) = &tab.shell_path {
+                    path.hash(&mut hasher);
+                }
+            }
+        }
+        let fingerprint = hasher.finish();
+        if self.icons_shown.get() != fingerprint {
+            self.icons_shown.set(fingerprint);
+            let wants: Vec<Want> = visible_panes
+                .iter()
+                .flat_map(|pane| pane.tabs.iter())
+                .filter_map(|tab| tab.shell_path.as_deref())
+                .filter_map(|path| Want::for_path_icon(path, square, scale))
+                .collect();
+            self.thumbs
+                .update(cx, |thumbs, cx| thumbs.show(viewer, "tabs", wants, cx));
+        }
+        release_images(window, self.thumbs.update(cx, |thumbs, _| thumbs.take_evicted()));
     }
 
     /// What to draw, from the explorer; also makes the scroll handles and focus handles it needs.
@@ -853,10 +933,13 @@ impl TabStrip {
 }
 
 impl Render for TabStrip {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let _span = crate::perf::span("tab strip");
         let t = theme::tokens(cx).clone();
+        self.scale = window.scale_factor();
+        self.windows_icons = state::settings(cx).sidebar.windows_tab_icons;
         let panes = self.collect(cx);
+        self.sync_shell_icons(&panes, window, cx);
         let dual = panes.len() > 1;
         let dragging = cx.has_active_drag();
         let slot = self.slot.filter(|_| dragging);

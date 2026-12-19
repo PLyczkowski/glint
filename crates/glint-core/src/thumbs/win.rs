@@ -339,10 +339,10 @@ fn is_picture_or_video_path(path: &Path) -> bool {
         .is_some_and(|ext| glint_model::file_types::is_picture_or_video_ext(&ext.to_ascii_lowercase()))
 }
 
-/// Resolves the `SystemIconId` for `path`: per-file on disk for shortcuts/executables/icons, and cached by
-/// lowercased extension with zero disk I/O for all other regular files.
+/// Resolves the `SystemIconId` for `path`: per-path on disk for directories, drives, shortcuts, executables,
+/// and icon files, and cached by lowercased extension with zero disk I/O for all other regular files.
 fn system_icon_id_for(path: &Path) -> Option<SystemIconId> {
-    if is_per_instance_shell_icon(path) {
+    if is_per_instance_shell_icon(path) || path.is_dir() {
         return SystemIconId::of_path(path);
     }
     static EXT_IDS: OnceLock<Mutex<HashMap<String, Option<SystemIconId>>>> = OnceLock::new();

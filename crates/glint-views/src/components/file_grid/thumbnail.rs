@@ -232,6 +232,21 @@ impl Want {
         })
     }
 
+    /// Asks for the deduplicated Windows shell icon of a folder or drive at `path`.
+    #[must_use]
+    pub fn for_path_icon(path: &std::path::Path, square: f32, scale: f32) -> Option<Want> {
+        Some(Want {
+            path: path.to_str()?.to_owned(),
+            modified: 0,
+            bytes: 0,
+            cached_only: false,
+            icon_only: true,
+            step: thumb_step(square, scale),
+            square,
+            vector: false,
+        })
+    }
+
     fn key(&self) -> Key {
         let mut path = String::with_capacity(self.path.len());
         lower_into(&self.path, &mut path);
@@ -833,6 +848,45 @@ impl Thumbnails {
     #[must_use]
     pub fn look_icon(&self, entry: &FileEntry, square: f32, scale: f32) -> Look {
         self.look_at(entry, square, scale, false, true)
+    }
+
+    /// Looks up a folder or drive shell icon previously requested with [`Want::for_path_icon`].
+    #[must_use]
+    pub fn look_path_icon(&self, path: &std::path::Path, square: f32, scale: f32) -> Look {
+        let Some(text) = path.to_str() else {
+            return Look::Icon;
+        };
+        let step = thumb_step(square, scale);
+        LOWERED.with_borrow_mut(|lowered| {
+            lower_into(text, lowered);
+            let key = KeyRef {
+                path: lowered,
+                step,
+                modified: 0,
+                bytes: 0,
+                cloud: false,
+                icon_only: true,
+            };
+            match self.held.get_by::<dyn KeyParts>(&key) {
+                Some(Held {
+                    image: Some(image),
+                    px,
+                    is_icon,
+                    ..
+                }) => {
+                    let (w, h) = (nearest_f32(px.0) / scale, nearest_f32(px.1) / scale);
+                    let (width, height) = fit(w, h, square, square, false);
+                    Look::Picture(Drawn {
+                        image: image.clone(),
+                        width,
+                        height,
+                        shown: 1.,
+                        is_icon: *is_icon,
+                    })
+                }
+                _ => Look::Icon,
+            }
+        })
     }
 
     /// [`Thumbnails::look`], with a file's first picture fading in for a moment after it comes ([`Drawn::shown`]

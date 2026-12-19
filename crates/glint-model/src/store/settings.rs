@@ -310,7 +310,10 @@ pub struct StartupSettings {
 
 /// The sidebar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(clippy::struct_excessive_bools, reason = "four independent sidebar display flags")]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "six independent sidebar and tab display flags"
+)]
 pub struct SidebarSettings {
     /// The sidebar's folder tree: drives, Quick access and pinned folders open to show their folders.
     pub folder_tree: bool,
@@ -321,6 +324,8 @@ pub struct SidebarSettings {
     pub sidebar_tiles: bool,
     /// Show each pane's open tabs in a horizontal bar above its files instead of in the sidebar rail.
     pub horizontal_tabs: bool,
+    /// Show Windows' shell icons on tabs for folders and drives instead of Glint's colored folder icons.
+    pub windows_tab_icons: bool,
     /// Whether the left sidebar rail is visible, on by default.
     pub shown: bool,
 }
@@ -524,6 +529,7 @@ impl Default for Settings {
                 tree_follows: false,
                 sidebar_tiles: true,
                 horizontal_tabs: false,
+                windows_tab_icons: false,
                 shown: true,
             },
             file_ops: FileOpSettings {
@@ -556,6 +562,7 @@ impl Serialize for Settings {
                 + usize::from(!self.custom_commands.is_empty())
                 + usize::from(!self.hide_patterns.is_empty())
                 + usize::from(self.sidebar.horizontal_tabs)
+                + usize::from(self.sidebar.windows_tab_icons)
                 + usize::from(self.color_scheme.is_some())
                 + usize::from(!self.new_tab_folder.as_os_str().is_empty())
                 + usize::from(self.row_spacing != RowSpacing::default())
@@ -628,6 +635,9 @@ impl Serialize for Settings {
         }
         if self.sidebar.horizontal_tabs {
             out.serialize_field("horizontalTabs", &self.sidebar.horizontal_tabs)?;
+        }
+        if self.sidebar.windows_tab_icons {
+            out.serialize_field("windowsTabIcons", &self.sidebar.windows_tab_icons)?;
         }
         if let Some(scheme) = &self.color_scheme {
             out.serialize_field("colorScheme", scheme)?;
@@ -734,6 +744,7 @@ lenient_deserialize!(Settings {
     "customCommands" => custom_commands with read_commands,
     "hidePatterns" => hide_patterns,
     "horizontalTabs" => sidebar.horizontal_tabs,
+    "windowsTabIcons" => sidebar.windows_tab_icons,
     "colorScheme" => color_scheme,
     "newTabFolder" => new_tab_folder with path_json::deserialize,
     "rowSpacing" => row_spacing,

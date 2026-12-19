@@ -1,7 +1,7 @@
 //! Drawing the strip: a tab with its icon and close button, the list of tabs, and the buttons at its end.
 
 use super::{
-    DragChip, DraggedTab, Edge, MOST_SHOWN, PaneData, SPRING_DELAY, Seat, Slot, StripLayout, TAB_HEIGHT, TabData,
+    DragChip, DraggedTab, Edge, Look, MOST_SHOWN, PaneData, SPRING_DELAY, Seat, Slot, StripLayout, TAB_HEIGHT, TabData,
     TabStrip, menu, slot_at, slot_at_x,
 };
 use crate::components::command_bar::keyed;
@@ -13,14 +13,31 @@ use crate::theme::{self, Tokens};
 use crate::{i18n, t};
 
 impl TabStrip {
-    /// The tab's icon, pulsing while it loads or searches.
-    fn tab_glyph(d: &TabData, cx: &App) -> AnyElement {
+    /// The tab's icon, pulsing while it loads or searches. Uses Windows' shell icon when `windows_tab_icons` is on
+    /// and a cached shell bitmap is available for the tab's folder or drive.
+    fn tab_glyph(&self, d: &TabData, cx: &App) -> AnyElement {
+        let across = theme::rem_size(cx) * 1.125;
         let busy_id = SharedString::from(format!("tab-busy-{}", d.id.0));
-        let glyph = div()
-            .id(busy_id.clone())
-            .test_support()
-            .flex_shrink_0()
-            .child(d.glyph.picture(theme::rem_size(cx) * 1.125, cx));
+        let picture = if self.windows_icons
+            && let Some(path) = d.shell_path.as_deref()
+            && let Look::Picture(drawn) = self.thumbs.read(cx).look_path_icon(path, f32::from(across), self.scale)
+        {
+            div()
+                .flex_none()
+                .size(across)
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(
+                    img(drawn.image)
+                        .w(px(drawn.width))
+                        .h(px(drawn.height))
+                        .object_fit(ObjectFit::Contain),
+                )
+        } else {
+            d.glyph.picture(across, cx)
+        };
+        let glyph = div().id(busy_id.clone()).test_support().flex_shrink_0().child(picture);
         if d.busy {
             // The busy pulse.
             glyph
@@ -130,7 +147,7 @@ impl TabStrip {
             mark,
             ..
         } = *seat;
-        let glyph = Self::tab_glyph(d, cx);
+        let glyph = self.tab_glyph(d, cx);
         let horizontal = matches!(self.layout, StripLayout::Horizontal(_));
         let pin_mark = d.pinned.then(|| {
             icon(IconName::Pin)

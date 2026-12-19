@@ -660,6 +660,18 @@ impl SettingsView {
                 t,
             )
             .into_any_element(),
+            widgets::switch_row(
+                "windows-tab-icons",
+                t!("Windows icons in tabs"),
+                Some(t!(
+                    "Show Windows' own folder and drive icons on tabs instead of Glint's colored folder icons"
+                )),
+                s.sidebar.windows_tab_icons,
+                false,
+                |on, _, cx| state::update(cx, |s| s.sidebar.windows_tab_icons = on),
+                t,
+            )
+            .into_any_element(),
         ]
     }
 
