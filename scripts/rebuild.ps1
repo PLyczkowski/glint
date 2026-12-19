@@ -57,7 +57,18 @@ try {
     if ($wasRunning -and -not $NoRelaunch) {
         if (Test-Path $exePath) {
             Write-Host 'Restoring Glint (session and open tabs)...'
-            Start-Process -FilePath $exePath
+            # Launch via WMI Win32_Process.Create so Glint starts outside any caller job object
+            # (otherwise automated command runners terminate child processes on script exit).
+            $launched = $false
+            try {
+                $res = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = "`"$exePath`"" } -ErrorAction Stop
+                $launched = ($res.ReturnValue -eq 0)
+            } catch {
+                $launched = $false
+            }
+            if (-not $launched) {
+                Start-Process -FilePath $exePath
+            }
         } else {
             Write-Warning "Cannot restore Glint: $exePath was not found."
         }
