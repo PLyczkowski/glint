@@ -256,25 +256,37 @@ fn gradient(id: &str, lean: f32, from: Hsla, to: Hsla) -> String {
     )
 }
 
+/// The darker back/tab shade of a crisp geometric folder icon, keeping the same visual contrast as the app icon
+/// (`#fad24b` front -> `#d48800` back) across every folder color.
+fn folder_back(color: Hsla) -> Hsla {
+    if color.s < 0.12 {
+        Hsla {
+            h: color.h,
+            s: color.s,
+            l: (color.l * 0.68).clamp(0.08, 0.85),
+            a: 1.,
+        }
+    } else {
+        Hsla {
+            h: (color.h - 8. / 360.).rem_euclid(1.),
+            s: (color.s + 0.06).clamp(0., 1.),
+            l: (color.l * 0.653).clamp(0.08, 0.85),
+            a: 1.,
+        }
+    }
+}
+
 fn folder_svg(px: u16, color: Hsla, mark: Option<&str>) -> String {
-    let mut defs = gradient("b", 0., shade(color, -0.08, -2.), shade(color, -0.16, -4.));
-    let front_top = Hsla {
-        h: (color.h + 1. / 360.).rem_euclid(1.),
-        s: (color.s + 0.14).clamp(0., 1.),
-        l: (color.l + 0.13).clamp(0., 1.),
-        a: 1.,
-    };
-    defs.push_str(&gradient("f", 0.35, front_top, color));
-    // A known folder's glyph, pressed into the front.
+    let back = hex(folder_back(color));
+    let front = hex(color);
+    // A known folder's glyph, centered on the front panel.
     let mark = mark
-        .map(|inside| placed(inside, 16.5, 20.5, 15., 2.3, 0.92))
+        .map(|inside| placed(inside, 21., 25., 22., 2.2, 0.92))
         .unwrap_or_default();
     format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{px}\" height=\"{px}\" viewBox=\"0 0 48 48\"><defs>{defs}</defs>\
-         <path d=\"M4 12.5a4 4 0 0 1 4-4h9.1a4 4 0 0 1 3.1 1.5l2 2.5a2 2 0 0 0 1.6.8H40a4 4 0 0 1 4 4V36a4 4 0 0 1-4 \
-         4H8a4 4 0 0 1-4-4Z\" fill=\"url(#b)\"/>\
-         <rect x=\"4\" y=\"17\" width=\"40\" height=\"23.5\" rx=\"4.5\" fill=\"url(#f)\"/>\
-         <path d=\"M8.5 17.7H39.5\" stroke=\"#fff\" stroke-opacity=\".55\" stroke-width=\"1.1\" stroke-linecap=\"round\"/>\
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{px}\" height=\"{px}\" viewBox=\"0 0 64 64\">\
+         <path d=\"M4 11a3 3 0 0 1 3-3h17l5 6h28a3 3 0 0 1 3 3v36a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V11Z\" fill=\"{back}\"/>\
+         <rect x=\"4\" y=\"16\" width=\"56\" height=\"40\" rx=\"3\" fill=\"{front}\"/>\
          {mark}</svg>"
     )
 }

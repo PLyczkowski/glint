@@ -1199,10 +1199,10 @@ pub fn place_tone(place: Place, cx: &App) -> Hsla {
     rgb(hex).into()
 }
 
-/// Default folder color matching FilePilot's pale buttery Windows folder tone (`#f4d36e`).
-const DEFAULT_FOLDER: u32 = 0x00f4_d36e;
+/// Default folder color matching the crisp geometric app icon (`#fad24b`).
+const DEFAULT_FOLDER: u32 = 0x00fa_d24b;
 
-/// The folder's color (pale buttery yellow by default, or the active color scheme's folder tone),
+/// The folder's color (crisp geometric yellow by default, or the active color scheme's folder tone),
 /// as rows, tiles, tabs, previews and the tree draw it.
 pub fn folder_tone(cx: &App) -> Hsla {
     tokens(cx).folder.unwrap_or_else(|| hex(DEFAULT_FOLDER))
