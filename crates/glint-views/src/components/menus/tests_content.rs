@@ -526,7 +526,7 @@ fn the_folder_menu_keeps_the_rows_the_old_one_had_somewhere() {
     ] {
         assert!(have.iter().any(|k| k == key), "lost {key}: {have:?}");
     }
-    // Paste is a row of its own only while there is something to paste.
+    // Paste is always a labeled row in the folder background menu, with contextual wording when clipboard has content.
     assert!(top(&menu).contains(&"Paste".to_string()));
     let empty = folder_menu(
         &Location::from_path("C:\\x"),
@@ -536,7 +536,17 @@ fn the_folder_menu_keeps_the_rows_the_old_one_had_somewhere() {
             ..FolderCtx::default()
         },
     );
-    assert!(!top(&empty).contains(&"Paste".to_string()));
+    assert!(top(&empty).contains(&"Paste".to_string()));
+    let picture = folder_menu(
+        &Location::from_path("C:\\x"),
+        true,
+        &FolderCtx {
+            view: Some(FolderView::default()),
+            clip: glint_model::aware::Clip::Picture,
+            ..FolderCtx::default()
+        },
+    );
+    assert!(top(&picture).contains(&"Paste picture".to_string()));
     // A sidebar place follows the same order, without the view's choices.
     let place = top(&folder_menu(
         &Location::from_path("C:\\x\\docs"),

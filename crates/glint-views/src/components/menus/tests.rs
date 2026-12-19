@@ -770,9 +770,10 @@ fn the_folder_shown_has_paste_undo_new_and_the_folders_tools() {
     assert_eq!(
         labels(&menu),
         [
-            "[Paste|Undo|Copy path|Pin to sidebar|Refresh]",
+            "[Undo|Copy path|Pin to sidebar|Refresh]",
             "New folder",
             "New>",
+            "Paste",
             "Select all",
             "-",
             "View>",
@@ -1562,7 +1563,7 @@ fn with_nothing_selected_the_keyboard_gets_the_folders_menu(cx: &mut TestAppCont
     let _guard = testing::lock();
     let mut ui = open(cx, &disk(), "C:\\x");
     ui.open_menu(None, None, false);
-    assert_eq!(labels(&ui.nodes())[0], "[Paste|Undo|Copy path|Pin to sidebar|Refresh]");
+    assert_eq!(labels(&ui.nodes())[0], "[Undo|Copy path|Pin to sidebar|Refresh]");
     ui.press("escape");
     // A right-click on empty space clears the selection first, so it gets the same.
     ui.select(&[]);

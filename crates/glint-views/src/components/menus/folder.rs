@@ -91,6 +91,8 @@ pub struct FolderCtx {
     pub data: MenuData,
     /// Files or folders are on the clipboard: Paste as link is offered.
     pub files_on_clipboard: bool,
+    /// Current clipboard contents, for contextual Paste wording (e.g. "Paste picture", "Paste 3 files").
+    pub clip: glint_model::aware::Clip,
 }
 
 /// "Undo", saying what it takes back.
@@ -311,16 +313,13 @@ impl Facts<'_> {
             folder,
             current,
             c,
-            find,
             in_archive,
             ..
         } = *self;
         let (pinned, shut) = (self.pinned(), self.is_shut());
         let mut strip: Vec<Entry> = Vec::new();
-        strip.push(
-            if current {
-                Entry::command(t!("Paste"), IconName::ClipboardPaste, Command::Paste)
-            } else {
+        if !current {
+            strip.push(
                 Entry::ask(
                     t!("Paste into folder"),
                     IconName::ClipboardPaste,
@@ -328,12 +327,9 @@ impl Facts<'_> {
                         folder: self.folder_path(),
                     },
                 )
-            }
-            .disabled_because(
-                (current && find) || in_archive || shut,
-                why_not(in_archive, shut, current && find).as_ref(),
-            ),
-        );
+                .disabled_because(in_archive || shut, why_not(in_archive, shut, false).as_ref()),
+            );
+        }
         if current {
             strip.push(undo_entry(c));
         }
@@ -396,10 +392,15 @@ impl Facts<'_> {
                 )
             }),
             new_menu,
-            when(current && c.files_on_clipboard, || {
+            when(current, || {
+                let disabled = find || in_archive || shut;
+                let label = (!disabled)
+                    .then(|| crate::components::command_bar::paste::paste_words(&c.clip))
+                    .flatten()
+                    .unwrap_or_else(|| t!("Paste"));
                 Node::Item(
-                    Entry::command(t!("Paste"), IconName::ClipboardPaste, Command::Paste)
-                        .disabled_because(find || in_archive || shut, why_not(in_archive, shut, find).as_ref()),
+                    Entry::command(label, IconName::ClipboardPaste, Command::Paste)
+                        .disabled_because(disabled, why_not(in_archive, shut, find).as_ref()),
                 )
             }),
             when(current && view.is_some(), || Node::Item(select_all_entry(unlisted))),
