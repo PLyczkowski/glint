@@ -31,8 +31,8 @@ use std::cell::Cell;
 use std::rc::Rc;
 use summary::{Summary, Thumbs, stages, thumbs_stage};
 
-/// The bar's height: the dock's, at the foot of the sheet (the commands' island sits over its middle).
-pub const HEIGHT: Pixels = px(52.);
+/// The bar's height at the foot of the sheet.
+pub const HEIGHT: Pixels = px(26.);
 /// The widths the bar drops words at, in rems.
 const TWO_XS: f32 = 18.;
 const MEDIUM: f32 = 28.;

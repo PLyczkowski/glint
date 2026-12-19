@@ -137,7 +137,7 @@ impl Workspace {
         let horizontal_tabs = state::settings(cx).sidebar.horizontal_tabs;
         let files = self.panes(window, sidebar_w, preview_w, rtl, cx);
         let files = self.with_preview(files, window, sidebar_w, rtl, cx);
-        let sheet = Self::sheet(t, rtl, sidebar_shown, files, self.dock(cx));
+        let sheet = Self::sheet(t, rtl, sidebar_shown, files, self.dock(t, cx));
         row_start()
             .relative()
             .size_full()
@@ -261,7 +261,7 @@ impl Workspace {
 
     /// The dock at the foot of the sheet: the status bar across the full width (all command buttons now live in the
     /// top title bar). Its empty room acts as window caption so dragging moves the window and double-clicking maximizes.
-    fn dock(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    fn dock(&self, t: &theme::Tokens, cx: &mut Context<Self>) -> impl IntoElement {
         self.status.read(cx).beside().set(0.);
         div()
             .id("dock")
@@ -271,6 +271,8 @@ impl Workspace {
             .flex_none()
             .w_full()
             .h(DOCK_HEIGHT)
+            .border_t_1()
+            .border_color(t.stroke)
             .child(self.status.clone())
     }
 
