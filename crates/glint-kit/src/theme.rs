@@ -1199,10 +1199,10 @@ pub fn place_tone(place: Place, cx: &App) -> Hsla {
     rgb(hex).into()
 }
 
-/// Default folder color matching the crisp geometric app icon (`#fad24b`).
-const DEFAULT_FOLDER: u32 = 0x00fa_d24b;
+/// Default folder color matching Windows' pale buttery folder tone (`#ffe699`).
+const DEFAULT_FOLDER: u32 = 0x00ff_e699;
 
-/// The folder's color (crisp geometric yellow by default, or the active color scheme's folder tone),
+/// The folder's color (Windows pale buttery yellow by default, or the active color scheme's folder tone),
 /// as rows, tiles, tabs, previews and the tree draw it.
 pub fn folder_tone(cx: &App) -> Hsla {
     tokens(cx).folder.unwrap_or_else(|| hex(DEFAULT_FOLDER))

@@ -130,10 +130,10 @@ pub(crate) fn outcome(path: &Path, size: u32, lookup: bool, icon_only: bool) -> 
         },
         Err(e) if lookup && NOT_CACHED.contains(&e.code()) => Outcome::NotCached,
         Err(e) => {
-            // Non-directory files without a Windows thumbnail (code, text, config, archives, etc.) fall back to
-            // their deduplicated Windows shell icon so grid and list views show authentic file icons everywhere.
-            if !dir
-                && !TRANSIENT.contains(&e.code())
+            // Files and folders without a Windows thumbnail (code, text, config, archives, empty folders, or
+            // junctions/symlinks) fall back to their deduplicated Windows shell icon so grid and list views
+            // show authentic Windows icons everywhere.
+            if !TRANSIENT.contains(&e.code())
                 && path.exists()
                 && let Some(pixels) = cached_shell_icon(path, size)
             {

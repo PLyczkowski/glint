@@ -256,21 +256,21 @@ fn gradient(id: &str, lean: f32, from: Hsla, to: Hsla) -> String {
     )
 }
 
-/// The darker back/tab shade of a crisp geometric folder icon, keeping the same visual contrast as the app icon
-/// (`#fad24b` front -> `#d48800` back) across every folder color.
+/// The darker back/tab shade of a hard-cornered folder icon, keeping the same hue family as the front
+/// (`#ffe699` Windows folder yellow -> warm buttery gold back) across every folder color.
 fn folder_back(color: Hsla) -> Hsla {
     if color.s < 0.12 {
         Hsla {
             h: color.h,
             s: color.s,
-            l: (color.l * 0.68).clamp(0.08, 0.85),
+            l: (color.l * 0.74).clamp(0.08, 0.85),
             a: 1.,
         }
     } else {
         Hsla {
-            h: (color.h - 8. / 360.).rem_euclid(1.),
-            s: (color.s + 0.06).clamp(0., 1.),
-            l: (color.l * 0.653).clamp(0.08, 0.85),
+            h: color.h,
+            s: (color.s * 0.80).clamp(0., 1.),
+            l: (color.l * 0.74).clamp(0.08, 0.85),
             a: 1.,
         }
     }
@@ -285,8 +285,8 @@ fn folder_svg(px: u16, color: Hsla, mark: Option<&str>) -> String {
         .unwrap_or_default();
     format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{px}\" height=\"{px}\" viewBox=\"0 0 64 64\">\
-         <path d=\"M4 11a3 3 0 0 1 3-3h17l5 6h28a3 3 0 0 1 3 3v36a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3V11Z\" fill=\"{back}\"/>\
-         <rect x=\"4\" y=\"16\" width=\"56\" height=\"40\" rx=\"3\" fill=\"{front}\"/>\
+         <path d=\"M4 8H24L29 14H60V56H4Z\" fill=\"{back}\"/>\
+         <rect x=\"4\" y=\"16\" width=\"56\" height=\"40\" fill=\"{front}\"/>\
          {mark}</svg>"
     )
 }
