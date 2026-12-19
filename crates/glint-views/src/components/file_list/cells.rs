@@ -897,7 +897,12 @@ fn row_state(fill: Stateful<Div>, row: &RowCtx, cx: &App) -> Stateful<Div> {
         }
     } else {
         let over = t.accent;
-        fill.hover(move |style| style.bg(over))
+        let striped = if row.i % 2 == 1 {
+            fill.bg(t.foreground.opacity(0.032))
+        } else {
+            fill
+        };
+        striped.hover(move |style| style.bg(over))
     };
     // The keyboard's place when it isn't plain from the selection: on an item that isn't selected, or on
     // one of several that are.
