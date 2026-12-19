@@ -139,7 +139,8 @@ impl TabStrip {
                 .flex_shrink_0()
         });
         let close = seat.can_close.then(|| self.close_button(d, selected, &group, cx));
-        let (here, accent, pressed, primary) = (t.current, t.accent, t.pressed, t.primary);
+        let (here, sheet, accent, pressed, primary, stroke) =
+            (t.current, t.sheet, t.accent, t.pressed, t.primary, t.stroke);
         let passive_selected = selected && !current;
         let sprung = self.spring.filter(|_| cx.has_active_drag()) == Some(id);
         let lit = sprung && (!selected || d.drop_into.is_some());
@@ -151,15 +152,38 @@ impl TabStrip {
             .gap(space(1.5))
             .ps(2.5)
             .pe(if d.pinned { 2. } else { 1. })
-            .rounded(theme::size::RADIUS_ROW)
-            .border_1()
-            .border_color(transparent_black())
+            .map(|d| {
+                if horizontal {
+                    d.rounded_tl(theme::size::RADIUS_ROW)
+                        .rounded_tr(theme::size::RADIUS_ROW)
+                        .border_t_1()
+                        .border_l_1()
+                        .border_r_1()
+                        .border_b_0()
+                } else {
+                    d.rounded(theme::size::RADIUS_ROW).border_1()
+                }
+            })
+            .border_color(if horizontal {
+                if selected { stroke } else { stroke.opacity(0.7) }
+            } else {
+                transparent_black()
+            })
             .text_size(theme::size::SM)
-            .text_color(if selected { t.foreground } else { t.muted_foreground })
-            // The tab shown where the keyboard is: a quiet fill, its name in full strength. The other
-            // pane's tab sits a step quieter.
-            .when(current, move |d| d.bg(here).font_weight(FontWeight::MEDIUM))
-            .when(passive_selected, move |d| d.bg(accent))
+            .text_color(if current {
+                t.foreground
+            } else if passive_selected {
+                t.foreground.opacity(0.85)
+            } else {
+                t.muted_foreground
+            })
+            // In horizontal mode, the selected tab shares the pane's sheet color underneath so it flows seamlessly
+            // into the content area with no bottom divider. Vertical sidebar tabs keep their quiet pill fills.
+            .when(current, move |d| {
+                d.bg(if horizontal { sheet } else { here })
+                    .font_weight(FontWeight::MEDIUM)
+            })
+            .when(passive_selected, move |d| d.bg(if horizontal { sheet } else { accent }))
             .when(!selected, {
                 let foreground = t.foreground;
                 move |d| {
@@ -218,6 +242,7 @@ impl TabStrip {
         let tip = d.tooltip.clone();
         let ring = t.ring;
         let peek_target = Self::peek_target(d, selected);
+        let horizontal = matches!(self.layout, StripLayout::Horizontal(_));
         let tab = div()
             .id(SharedString::from(format!("tab-{}", id.0)))
             .test_support()
@@ -231,7 +256,7 @@ impl TabStrip {
             // A tab takes the mouse from the strip behind it, but not the wheel: the list that scrolls is behind it
             // too, and with `occlude` the wheel never reached it (#17).
             .block_mouse_except_scroll()
-            // Vertical mode: full-width row. Horizontal mode: compact pill with bounded width.
+            // Vertical mode: full-width row. Horizontal mode: browser-style tab with straight bottom corners.
             .map(|el| match self.layout {
                 StripLayout::Vertical => el.w_full().flex_none().h(TAB_HEIGHT).py(px(1.)),
                 StripLayout::Horizontal(_) => {
@@ -240,7 +265,14 @@ impl TabStrip {
                     } else {
                         (space(22.), space(48.))
                     };
-                    el.min_w(min_w).max_w(max_w).flex_none().h(TAB_HEIGHT).px(px(1.))
+                    // Inactive tabs stop 1 px above the bottom hairline so it stays crisp beneath them; the selected
+                    // tab extends over that 1 px in `t.sheet` color to seamlessly connect into the area underneath.
+                    el.min_w(min_w)
+                        .max_w(max_w)
+                        .flex_none()
+                        .h(TAB_HEIGHT)
+                        .px(px(1.))
+                        .when(!selected, |el| el.pb(px(1.)))
                 }
             })
             .child(self.tab_fill(seat, d, t, cx))
@@ -248,7 +280,15 @@ impl TabStrip {
             .map(|tab| crate::components::hop::mark(tab, || self.hop_mark(pane, d)))
             .track_focus(&self.focus[&id])
             .tab_stop(true)
-            .focus_visible(move |s| s.rounded(theme::size::RADIUS_ROW).border_1().border_color(ring))
+            .focus_visible(move |s| {
+                let s = if horizontal {
+                    s.rounded_tl(theme::size::RADIUS_ROW)
+                        .rounded_tr(theme::size::RADIUS_ROW)
+                } else {
+                    s.rounded(theme::size::RADIUS_ROW)
+                };
+                s.border_1().border_color(ring)
+            })
             .when(peek_target.is_none(), |tab| tab.tooltip(menu::tip(tip.clone())))
             .when_some(peek_target, |tab, target| peek_card::hover(tab, &self.peek, target, cx));
         Self::drag_and_drop(Self::presses(tab, seat, id, cx), seat, d, cx)
@@ -558,16 +598,19 @@ impl TabStrip {
 
         row_start()
             .id(SharedString::from(format!("tab-bar-{index}")))
+            .relative()
             .w_full()
             .flex_none()
+            .items_end()
             .gap(space(0.5))
             .px(space(2.))
-            .py(space(1.))
+            .pt(space(1.))
+            .pb_0()
             .when(!t.aurora, |bar| bar.bg(t.chrome))
-            .border_b_1()
-            .border_color(t.stroke)
+            // Bottom hairline painted behind the tabs so the selected tab's opaque sheet fill seamlessly breaks it.
+            .child(div().absolute().bottom_0().left_0().right_0().h(px(1.)).bg(t.stroke))
             .child(track)
-            .children(pane_button)
+            .children(pane_button.map(|btn| div().flex_none().pb(space(1.)).child(btn)))
     }
 
     /// The `+` button beside the rightmost tab in a horizontal tab bar: matches tab height with a larger plus icon.
