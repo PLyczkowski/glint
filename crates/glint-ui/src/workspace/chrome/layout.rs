@@ -113,9 +113,7 @@ impl Workspace {
                         .top_0()
                         .left_0()
                         .right_0()
-                        .mx(space(4.))
                         .h(ACTIVE_PANE_LINE)
-                        .rounded_full()
                         .bg(theme::tokens(cx).primary),
                 )
             })
