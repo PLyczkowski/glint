@@ -31,6 +31,8 @@ pub struct Measured {
     pub total: u64,
     /// Subfolder name to bytes.
     pub sizes: Vec<(String, u64)>,
+    /// Subfolder name to recursive file count.
+    pub file_counts: Vec<(String, u64)>,
     /// Milliseconds it took.
     pub elapsed: f64,
     /// "index" or "pdu", or the archive's format ("zip", "7z") for a folder in one.
@@ -44,6 +46,8 @@ pub struct Measured {
 pub struct SizeRun {
     /// Subfolder name (as the listing spells it) to bytes. Shared, never copied.
     pub sizes: Arc<HashMap<String, u64>>,
+    /// Subfolder name (as the listing spells it) to recursive file count. Shared, never copied.
+    pub file_counts: Arc<HashMap<String, u64>>,
     /// Everything in the folder, files included, in bytes.
     pub total: u64,
     /// Milliseconds the measuring took.
@@ -68,6 +72,7 @@ impl SizeRun {
         SizeRun {
             total: sizes.values().sum(),
             sizes: Arc::new(sizes),
+            file_counts: Arc::new(HashMap::new()),
             elapsed: 1.,
             running: false,
             engine: "index".into(),
@@ -81,6 +86,12 @@ impl SizeRun {
     #[must_use]
     pub fn size_of(&self, name: &str) -> Option<u64> {
         self.sizes.get(name).copied()
+    }
+
+    /// A subfolder's recursive file count by its name, if answered by the index.
+    #[must_use]
+    pub fn file_count_of(&self, name: &str) -> Option<u64> {
+        self.file_counts.get(name).copied()
     }
 
     /// What the status bar says once measured (`sizes && !sizes.running`).
@@ -201,6 +212,7 @@ mod tests {
     fn a_size_run_tells_its_total_only_once_it_is_over() {
         let mut run = SizeRun {
             sizes: Arc::new(HashMap::from([("src".to_string(), 7)])),
+            file_counts: Arc::new(HashMap::new()),
             total: 10,
             elapsed: 2.0,
             running: true,

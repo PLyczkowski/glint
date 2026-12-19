@@ -805,6 +805,7 @@ impl Source for FakeDisk {
             Ok(Measured {
                 total: tree_size(&state, &path),
                 sizes,
+                file_counts: Vec::new(),
                 elapsed: 1.5,
                 engine: if indexed { "index" } else { "pdu" }.to_string(),
             })

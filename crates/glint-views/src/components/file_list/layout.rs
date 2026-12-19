@@ -18,7 +18,7 @@ pub(super) fn default_rems(width: Column) -> f32 {
         Column::Size => 5.5,
         // The marks' columns are a label's pill, a few tags' chips and a comment's first line.
         Column::Dimensions | Column::Label => 7.,
-        Column::Duration => 4.5,
+        Column::Duration | Column::Files => 4.5,
         Column::Artist | Column::Album | Column::Tags => 9.,
         Column::Comment => 14.,
     }
@@ -38,6 +38,7 @@ pub(super) fn saved_width(widths: &ColumnWidths, width: Column) -> Option<f64> {
         Column::Label => widths.label,
         Column::Tags => widths.tags,
         Column::Comment => widths.comment,
+        Column::Files => widths.files,
     }
 }
 
@@ -55,6 +56,7 @@ pub(super) fn set_saved_width(widths: &mut ColumnWidths, width: Column, value: O
         Column::Label => &mut widths.label,
         Column::Tags => &mut widths.tags,
         Column::Comment => &mut widths.comment,
+        Column::Files => &mut widths.files,
     };
     *slot = value;
 }

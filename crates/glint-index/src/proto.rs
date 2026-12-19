@@ -446,6 +446,9 @@ pub struct Sizes {
     /// The folders below it, all the way down, when asked with `count`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folders: Option<u64>,
+    /// Folder name → recursive file count, for each folder right inside it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub file_counts: Vec<(String, u64)>,
 }
 
 /// The totals that follow a disk-usage map's frame.

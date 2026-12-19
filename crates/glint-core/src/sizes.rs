@@ -58,6 +58,8 @@ pub struct FolderSizes {
     pub total: u64,
     /// Subfolder name → bytes.
     pub sizes: Vec<(String, u64)>,
+    /// Subfolder name → recursive file count (populated when answered by the index).
+    pub file_counts: Vec<(String, u64)>,
     /// How long the measuring took, in milliseconds.
     pub elapsed: f64,
     /// "index" or "pdu", or the archive's format ("zip", "7z") for a folder in one.
@@ -250,10 +252,25 @@ fn parse(json: &str) -> Result<(u64, Vec<(String, u64)>), Error> {
 
 /// The index's answer for `path`, if its service runs and has the folder. Junctions and links are
 /// resolved first: the index knows each folder by its real path.
-fn index_sizes(path: &str) -> Option<(u64, Vec<(String, u64)>)> {
+fn index_sizes(path: &str) -> Option<(u64, Vec<(String, u64)>, Vec<(String, u64)>)> {
     let real = std::fs::canonicalize(path).ok()?;
     let sizes = glint_index::client::sizes_of(&real, false).ok()?;
-    Some((sizes.total, sizes.sizes))
+    let file_counts = if !sizes.file_counts.is_empty() || sizes.sizes.is_empty() {
+        sizes.file_counts
+    } else {
+        // Fallback for an already-installed service that predates per-child `fileCounts`:
+        // reuse the pooled pipe to read each subfolder's O(1) recursive count directly.
+        sizes
+            .sizes
+            .iter()
+            .filter_map(|(name, _)| {
+                let child = real.join(name);
+                let files = glint_index::client::sizes_of(&child, true).ok()?.files?;
+                Some((name.clone(), files))
+            })
+            .collect()
+    };
+    Some((sizes.total, sizes.sizes, file_counts))
 }
 
 /// The worker measuring what's in `path`, one level deep (files come too: the list takes folders' sizes
@@ -291,18 +308,20 @@ pub async fn folder_sizes(
             path,
             total,
             sizes,
+            file_counts: Vec::new(),
             elapsed: ms_since(started),
             engine,
         });
     }
     let asked = path.clone();
-    if let Some((total, sizes)) = spawn_blocking(move || index_sizes(&asked)).await? {
+    if let Some((total, sizes, file_counts)) = spawn_blocking(move || index_sizes(&asked)).await? {
         // A pdu run still going in this tab is for a folder no longer wanted.
         slot.kill();
         return Ok(FolderSizes {
             path,
             total,
             sizes,
+            file_counts,
             elapsed: ms_since(started),
             engine: "index",
         });
@@ -328,6 +347,7 @@ pub async fn folder_sizes(
             path,
             total,
             sizes,
+            file_counts: Vec::new(),
             elapsed: ms_since(started),
             engine: "pdu",
         })

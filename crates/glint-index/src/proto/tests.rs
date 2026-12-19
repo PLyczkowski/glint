@@ -682,6 +682,7 @@ fn sizes_are_counted_only_when_asked_and_understood_across_versions() {
         elapsed: 0.1,
         files: Some(3),
         folders: Some(1),
+        file_counts: vec![],
     };
     let json = serde_json::to_string(&Message::Sizes(answer.clone())).unwrap();
     assert!(json.contains(r#""files":3,"folders":1"#), "{json}");

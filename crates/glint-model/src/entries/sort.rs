@@ -24,6 +24,8 @@ pub enum SortKey {
     Type,
     /// By size, with folders by their calculated size when known.
     Size,
+    /// By recursive file count inside folders (files have no count and sort together).
+    Files,
     /// By pixel area of pictures and videos.
     Dimensions,
     /// By the length of audio and video.
@@ -355,6 +357,10 @@ where
                     // When a photo or video was taken, else when the file was modified.
                     SortKey::Taken => taken(a).cmp(&taken(b)),
                     SortKey::Size => size(a).cmp(&size(b)),
+                    SortKey::Files => {
+                        let count = |e: &FileEntry| if e.dir { size(e) } else { 0 };
+                        count(a).cmp(&count(b))
+                    }
                     // Folders first, then by extension. (Extensions compare by code point.)
                     SortKey::Type => b.dir.cmp(&a.dir).then_with(|| a.ext().cmp(b.ext())),
                     SortKey::Dimensions => facts.pixels(a).cmp(&facts.pixels(b)),

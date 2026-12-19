@@ -642,6 +642,7 @@ impl Source for CoreSource {
             Ok(Measured {
                 total: found.total,
                 sizes: found.sizes,
+                file_counts: found.file_counts,
                 elapsed: found.elapsed,
                 engine: found.engine.to_string(),
             })

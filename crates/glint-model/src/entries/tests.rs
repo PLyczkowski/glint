@@ -485,7 +485,7 @@ fn sorting_by_dimensions_and_missing_facts() {
 
 /// Every sort key. (The match makes a key added to `SortKey` fail to build here until it is listed, so that the test
 /// of which sorts go by what files say asks it too.)
-fn every_sort_key() -> [SortKey; 12] {
+fn every_sort_key() -> [SortKey; 13] {
     use SortKey as K;
     let listed = |key: K| match key {
         K::Name
@@ -493,6 +493,7 @@ fn every_sort_key() -> [SortKey; 12] {
         | K::Taken
         | K::Type
         | K::Size
+        | K::Files
         | K::Dimensions
         | K::Duration
         | K::Artist
@@ -507,6 +508,7 @@ fn every_sort_key() -> [SortKey; 12] {
         K::Taken,
         K::Type,
         K::Size,
+        K::Files,
         K::Dimensions,
         K::Duration,
         K::Artist,

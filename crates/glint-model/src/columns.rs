@@ -34,6 +34,8 @@ pub enum ColumnId {
     Tags,
     /// Its comment's first line.
     Comment,
+    /// Recursive count of files inside a folder (from Instant Search).
+    Files,
 }
 
 impl ColumnId {
@@ -52,6 +54,7 @@ impl ColumnId {
             ColumnId::Label => "label",
             ColumnId::Tags => "tags",
             ColumnId::Comment => "comment",
+            ColumnId::Files => "files",
         }
     }
 
@@ -109,7 +112,7 @@ const fn def(
 /// Every column's definition, in `ColumnId` order. Index with `ColumnId::def`.
 ///
 /// The position of each row is its `ColumnId` discriminant.
-pub static COLUMNS: [(ColumnId, ColumnDef); 11] = [
+pub static COLUMNS: [(ColumnId, ColumnDef); 12] = [
     (
         ColumnId::Modified,
         def(
@@ -224,6 +227,17 @@ pub static COLUMNS: [(ColumnId, ColumnDef); 11] = [
             false,
         ),
     ),
+    (
+        ColumnId::Files,
+        def(
+            crate::english!("Files"),
+            Column::Files,
+            SortKey::Files,
+            Some(DropAt::Md),
+            false,
+            true,
+        ),
+    ),
 ];
 
 /// Sorts by what an item is marked with: every row's marks are read before they sort.
@@ -240,16 +254,17 @@ pub const MEDIA_SORTS: [SortKey; 5] = [
 ];
 
 /// Sorts whose first click puts the biggest, longest or newest first.
-pub const DESCENDING: [SortKey; 5] = [
+pub const DESCENDING: [SortKey; 6] = [
     SortKey::Modified,
     SortKey::Taken,
     SortKey::Size,
+    SortKey::Files,
     SortKey::Dimensions,
     SortKey::Duration,
 ];
 
 /// The order columns show in, whichever are chosen. The marks' three stand before the size.
-pub const COLUMN_ORDER: [ColumnId; 11] = [
+pub const COLUMN_ORDER: [ColumnId; 12] = [
     ColumnId::Modified,
     ColumnId::Taken,
     ColumnId::Type,
@@ -260,6 +275,7 @@ pub const COLUMN_ORDER: [ColumnId; 11] = [
     ColumnId::Label,
     ColumnId::Tags,
     ColumnId::Comment,
+    ColumnId::Files,
     ColumnId::Size,
 ];
 
@@ -542,6 +558,32 @@ pub fn clock_time(seconds: f64) -> String {
     }
 }
 
+/// Compact file count: exact under 1,000, then "1.7K", "12K", "1.2M".
+#[must_use]
+pub fn format_count(count: u64) -> String {
+    if count < 1_000 {
+        count.to_string()
+    } else if count < 10_000 {
+        let tenths = (count + 50) / 100;
+        if tenths % 10 == 0 {
+            format!("{}K", tenths / 10)
+        } else {
+            format!("{}.{}K", tenths / 10, tenths % 10)
+        }
+    } else if count < 1_000_000 {
+        format!("{}K", (count + 500) / 1_000)
+    } else if count < 10_000_000 {
+        let tenths = (count + 50_000) / 100_000;
+        if tenths % 10 == 0 {
+            format!("{}M", tenths / 10)
+        } else {
+            format!("{}.{}M", tenths / 10, tenths % 10)
+        }
+    } else {
+        format!("{}M", (count + 500_000) / 1_000_000)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -632,6 +674,17 @@ mod tests {
             parse_columns(&["size", "modified", "bogus", "size", "type"]),
             vec![ColumnId::Size, ColumnId::Modified, ColumnId::Type]
         );
+    }
+
+    #[test]
+    fn format_count_uses_compact_units() {
+        assert_eq!(format_count(0), "0");
+        assert_eq!(format_count(42), "42");
+        assert_eq!(format_count(999), "999");
+        assert_eq!(format_count(1_000), "1K");
+        assert_eq!(format_count(1_680), "1.7K");
+        assert_eq!(format_count(12_400), "12K");
+        assert_eq!(format_count(1_250_000), "1.3M");
     }
 
     #[test]

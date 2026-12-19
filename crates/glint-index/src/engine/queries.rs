@@ -308,6 +308,7 @@ impl Engine {
             elapsed: ms(started),
             files: counted(files),
             folders: counted(folders),
+            file_counts: tree.child_dir_counts(dir),
         })
     }
 

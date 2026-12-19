@@ -55,6 +55,12 @@ impl Explorer {
         self.size_run(folder)?.size_of(name)
     }
 
+    /// One subfolder's recursive file count, if Instant Search answered it.
+    #[must_use]
+    pub fn folder_file_count(&self, folder: &Location, name: &str) -> Option<u64> {
+        self.size_run(folder)?.file_count_of(name)
+    }
+
     /// The open folder is being measured now: the command bar says "Stop calculating folder sizes" and shows a
     /// spinner (`!!s.sizes[path]?.running`).
     #[must_use]
@@ -87,17 +93,22 @@ impl Explorer {
         }
     }
 
-    /// The sizes the rows of `tab` are ordered or grouped by: only while the sort or the grouping is by size,
-    /// and not for search results.
+    /// The sizes the rows of `tab` are ordered or grouped by: only while the sort or the grouping is by size
+    /// (or files count, reusing the same map slot with `file_counts`), and not for search results.
     pub(super) fn row_sizes(&self, tab: &Tab) -> Option<RowSizes> {
+        let by_files = tab.sort.key == SortKey::Files;
         let by_size = tab.sort.key == SortKey::Size || (tab.view == ViewMode::List && tab.group == GroupBy::Size);
-        if tab.find.is_some() || !by_size {
+        if tab.find.is_some() || (!by_size && !by_files) {
             return None;
         }
         let run = self.size_run(&tab.location)?;
         Some(RowSizes {
             version: run.version,
-            sizes: run.sizes.clone(),
+            sizes: if by_files {
+                run.file_counts.clone()
+            } else {
+                run.sizes.clone()
+            },
         })
     }
 
@@ -127,6 +138,7 @@ impl Explorer {
                 &location,
                 Some(SizeRun {
                     sizes: Arc::new(sizes),
+                    file_counts: Arc::new(HashMap::new()),
                     total,
                     elapsed: 0.0,
                     running: false,
@@ -188,6 +200,7 @@ impl Explorer {
                 },
                 None => SizeRun {
                     sizes: Arc::new(HashMap::new()),
+                    file_counts: Arc::new(HashMap::new()),
                     total: 0,
                     elapsed: 0.0,
                     running: true,
@@ -237,6 +250,7 @@ impl Explorer {
                     &location,
                     Some(SizeRun {
                         sizes: Arc::new(measured.sizes.into_iter().collect()),
+                        file_counts: Arc::new(measured.file_counts.into_iter().collect()),
                         total: measured.total,
                         elapsed: measured.elapsed,
                         running: false,

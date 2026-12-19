@@ -110,6 +110,8 @@ pub enum Column {
     Tags,
     /// The first line of the item's comment.
     Comment,
+    /// Recursive file count inside a folder.
+    Files,
 }
 
 /// Widths dragged in the list's header, in pixels; unset: the default (`Partial<Record<Column, number>>`).
@@ -148,6 +150,9 @@ pub struct ColumnWidths {
     /// The comment column's width.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub comment: Option<f64>,
+    /// The files-count column's width.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub files: Option<f64>,
 }
 
 /// Glint's settings. They are saved flat, in the order of the `lenient_deserialize!` list below, whichever group a
@@ -693,6 +698,7 @@ lenient_deserialize!(ColumnWidths {
     "label" => label,
     "tags" => tags,
     "comment" => comment,
+    "files" => files,
 });
 lenient_deserialize!(CleanupSettings {
     "lastKind" => last_kind,

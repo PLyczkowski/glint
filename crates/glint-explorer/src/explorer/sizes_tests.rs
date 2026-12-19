@@ -254,6 +254,7 @@ fn grouping_by_size_puts_a_measured_folder_in_its_size_group(cx: &mut TestAppCon
         Measured {
             total: 200 << 20,
             sizes: vec![("big".into(), 200 << 20), ("sub".into(), 10), ("تقارير".into(), 0)],
+            file_counts: vec![],
             elapsed: 3.0,
             engine: "pdu".into(),
         },

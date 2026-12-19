@@ -295,6 +295,8 @@ pub(crate) enum Archive {
 pub(crate) struct Sizes {
     /// Subfolder name to bytes. Shared, never copied.
     pub by_name: Arc<HashMap<String, u64>>,
+    /// Subfolder name to recursive file count (from Instant Search). Shared, never copied.
+    pub counts_by_name: Arc<HashMap<String, u64>>,
     /// Still being measured: a folder with none yet says "…".
     pub measuring: bool,
 }
@@ -860,6 +862,7 @@ impl FileList {
             own_view,
             sizes: sizes.map(|run| Sizes {
                 by_name: run.sizes.clone(),
+                counts_by_name: run.file_counts.clone(),
                 measuring: run.running,
             }),
             diffs: explorer

@@ -126,6 +126,21 @@ impl Tree {
             .collect()
     }
 
+    /// The folders right inside `dir`, with the total recursive file count below each (O(1) per child).
+    #[must_use]
+    pub fn child_dir_counts(&self, dir: u32) -> Vec<(String, u64)> {
+        self.kids
+            .of(dir)
+            .iter()
+            .map(|&id| {
+                (
+                    self.name(id).into_owned(),
+                    self.count_below(self.links[id as usize].rec).0,
+                )
+            })
+            .collect()
+    }
+
     /// Number of direct user-file links inside `dir`, computed in O(child folders) from `desc_counts`.
     fn direct_file_count(&self, dir: u32) -> u64 {
         let total = self.count_below(dir).0;

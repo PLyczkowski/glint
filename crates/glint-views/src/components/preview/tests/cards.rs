@@ -260,6 +260,7 @@ fn a_folder_offers_to_calculate_folder_sizes_and_shows_its_size_once_measured(cx
         Measured {
             total: 8192,
             sizes: vec![("sub".to_string(), 4096)],
+            file_counts: vec![],
             elapsed: 3.0,
             engine: "pdu".to_string(),
         },

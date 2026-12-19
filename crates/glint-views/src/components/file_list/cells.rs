@@ -840,6 +840,19 @@ fn track_cells(mut fill: Stateful<Div>, row: &RowCtx, read: &RowRead, text: &Row
                     ColumnId::Artist => said_cell(("file-list-artist", i), width, media.artist.clone(), muted),
                     ColumnId::Album => said_cell(("file-list-album", i), width, media.album.clone(), muted),
                     ColumnId::Size => size_cell(width, text.size_text.clone(), text.percent, muted, t),
+                    ColumnId::Files => {
+                        let count = if entry.dir {
+                            frame
+                                .sizes
+                                .as_ref()
+                                .and_then(|sizes| sizes.counts_by_name.get(&entry.name).copied())
+                                .map(glint_model::columns::format_count)
+                                .unwrap_or_default()
+                        } else {
+                            String::new()
+                        };
+                        text_cell(width, count, true, muted)
+                    }
                     // The marks', drawn only for an item whose marks are read and not empty.
                     ColumnId::Label => label_cell(i, width, marked, t),
                     // `box_px` is 1.25 rem: the text size's rem, for the chips' estimated widths.
