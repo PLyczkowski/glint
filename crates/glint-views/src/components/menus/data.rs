@@ -61,6 +61,7 @@ impl MenuData {
             .map(|(path, marks)| (path.clone(), marks.tags.clone()))
             .collect();
         self.labels = crate::state::try_settings(cx)
+            .filter(|s| s.color_labels)
             .map(|s| s.labels.clone())
             .unwrap_or_default();
     }

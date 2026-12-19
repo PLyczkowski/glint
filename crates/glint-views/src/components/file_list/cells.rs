@@ -519,10 +519,20 @@ impl FileList {
     fn read_row(&self, row: &RowCtx, cx: &App) -> RowRead {
         let RowCtx { frame, entry, i, .. } = *row;
         let facts = self.facts.read(cx);
+        let (color_labels, labels) = {
+            let s = crate::state::settings(cx);
+            (s.color_labels, if s.color_labels { &s.labels[..] } else { &[] })
+        };
         let marked = facts
             .marks_of(&frame.facts_key, &entry.path)
             .filter(|marks| !marks.is_empty())
-            .map(|marks| row_marks(marks, &crate::state::settings(cx).labels));
+            .map(|marks| {
+                let mut m = row_marks(marks, labels);
+                if !color_labels {
+                    m.label = None;
+                }
+                m
+            });
         // The Tags column says the tags; while it shows, the name's cell has no dots.
         let tags_column = marked.is_some()
             && frame

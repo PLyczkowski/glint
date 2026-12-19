@@ -449,6 +449,7 @@ fn search_brings_what_it_found_into_view_in_another_language(cx: &mut TestAppCon
     let _guard = testing::lock();
     speaking(Language::De, || {
         let (mut visual, view) = open_settings(cx, &Arc::new(Fake::new()), None);
+        visual.update(|_, cx| state::update(cx, |s| s.color_labels = true));
         // Tools is the name of a page, and the app draws About.
         let rows = pages::SEARCH
             .iter()
@@ -533,6 +534,8 @@ fn a_notices_undo_takes_its_press_over_an_open_dialog(cx: &mut TestAppContext) {
     let fake = Arc::new(Fake::new());
     let (mut visual, _) = open_settings(cx, &fake, None);
     go_to(&mut visual, "labels");
+    visual.update(|_, cx| state::update(cx, |s| s.color_labels = true));
+    frame(&mut visual);
     let before = settings(&mut visual).labels;
     click(&mut visual, "settings-button-label-down-0");
     assert_ne!(settings(&mut visual).labels, before, "the press moved the label");

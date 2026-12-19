@@ -1047,7 +1047,12 @@ const FILE_B: &str = "D:\\work\\b.txt";
 
 impl World {
     fn set_labels(&mut self, labels: Vec<glint_model::marks::Label>) {
-        self.cx.update(|_, cx| state::update(cx, |s| s.labels = labels));
+        self.cx.update(|_, cx| {
+            state::update(cx, |s| {
+                s.color_labels = !labels.is_empty();
+                s.labels = labels;
+            });
+        });
         self.cx.run_until_parked();
     }
 

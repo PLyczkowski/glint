@@ -45,6 +45,7 @@ pub(super) fn as_typed_after(query: &str) -> Duration {
 /// box keeps what was typed; the folder's filter and every search get this. Nearly always the text itself.
 pub(super) fn as_meant(text: &str, cx: &App) -> String {
     let names: Vec<&str> = crate::state::try_settings(cx)
+        .filter(|s| s.color_labels)
         .map(|s| s.labels.iter().map(|l| l.name.as_str()).collect())
         .unwrap_or_default();
     glint_model::keyboard::as_meant(text, &names).into_owned()
@@ -53,6 +54,7 @@ pub(super) fn as_meant(text: &str, cx: &App) -> String {
 /// `plain_query_with` knowing the settings' labels by name.
 fn plain_for(text: &str, cx: &App) -> Option<glint_model::plain::Plain> {
     let names: Vec<&str> = crate::state::try_settings(cx)
+        .filter(|s| s.color_labels)
         .map(|s| s.labels.iter().map(|l| l.name.as_str()).collect())
         .unwrap_or_default();
     plain_query_with(text, &names)
@@ -871,7 +873,12 @@ mod tests {
         let _guard = testing::lock();
         cx.update(testing::init);
         // Red is the first label, as it starts.
-        cx.update(|cx| state::update(cx, |s| s.labels[0].name = "Important".into()));
+        cx.update(|cx| {
+            state::update(cx, |s| {
+                s.color_labels = true;
+                s.labels[0].name = "Important".into();
+            });
+        });
         assert_eq!(
             query_of(cx, "important pdfs").as_deref(),
             Some("label:important ext:pdf")

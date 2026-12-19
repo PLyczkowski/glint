@@ -318,6 +318,7 @@ fn opened(cx: &mut TestAppContext, paths: &[&str], rec: &Arc<Recorder>, home: Op
     cx.update(testing::init);
     let backend: Arc<dyn Backend> = rec.clone();
     cx.update(|cx| {
+        state::update(cx, |s| s.color_labels = true);
         tags::init_with(cx, backend);
         init_home(cx, Rc::new(move |_| Box::pin(async move { home })));
     });
@@ -654,7 +655,10 @@ fn suggested_in_a_corner(cx: &mut TestAppContext, wide: Pixels, rtl: bool) -> (E
         tags.extend((0..8).map(|n| (format!("tag {n}"), n)));
     }
     let backend: Arc<dyn Backend> = rec.clone();
-    cx.update(|cx| tags::init_with(cx, backend));
+    cx.update(|cx| {
+        state::update(cx, |s| s.color_labels = true);
+        tags::init_with(cx, backend);
+    });
     let (visual, view) = testing::open_window(cx, |window, cx| {
         let block = cx.new(|cx| MarksBlock::new(vec![A.to_string()], "t", window, cx));
         cx.new(|_| Corner { block, wide })
@@ -1347,7 +1351,10 @@ fn narrow_block(cx: &mut TestAppContext, wide: Pixels, items: &[(&str, Marks)], 
     cx.update(testing::init);
     let rec = Recorder::with(items);
     let backend: Arc<dyn Backend> = rec.clone();
-    cx.update(|cx| tags::init_with(cx, backend));
+    cx.update(|cx| {
+        state::update(cx, |s| s.color_labels = true);
+        tags::init_with(cx, backend);
+    });
     let (visual, view) = testing::open_window(cx, |window, cx| {
         let block = cx.new(|cx| MarksBlock::new(vec![A.to_string()], "t", window, cx));
         cx.new(|_| Corner { block, wide })

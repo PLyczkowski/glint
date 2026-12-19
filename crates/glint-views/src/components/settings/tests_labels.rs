@@ -120,7 +120,10 @@ fn open_files(
     let (mut visual, view) = open_settings(cx, &fake, None);
     let source = FakeSource::new(last);
     let given = source.clone();
-    visual.update(|_, cx| labels::set_source(cx, given));
+    visual.update(|_, cx| {
+        state::update(cx, |s| s.color_labels = true);
+        labels::set_source(cx, given);
+    });
     // Focus events (and so blur) only reach an active window.
     visual.update(|window, _| window.activate_window());
     go_to(&mut visual, "files");
@@ -275,7 +278,7 @@ fn move_down_remove_and_undo_change_the_list_and_put_it_back(cx: &mut TestAppCon
 #[gpui_kit::test]
 fn add_a_label_adds_one_is_off_at_32_and_back_to_the_seven_colors_resets(cx: &mut TestAppContext) {
     let _guard = testing::lock();
-    let (mut visual, _, _) = open_files(cx, None);
+    let (mut visual, view, _) = open_files(cx, None);
     click(&mut visual, "settings-button-label-add");
     let now = labels_now(&mut visual);
     assert_eq!((now.len(), now[7].name.as_str()), (8, "New label"));
@@ -294,6 +297,10 @@ fn add_a_label_adds_one_is_off_at_32_and_back_to_the_seven_colors_resets(cx: &mu
     frame(&mut visual);
     assert_eq!(disabled(&mut visual, "settings-button-label-add"), Some(true));
     assert!(testing::has_id(&mut visual, "settings-label-full"));
+    reveal(&mut visual, &view, "settings-button-label-defaults");
+    // Move the reset button well clear of the Undo notice spawned by adding a label above.
+    visual.update(|_, cx| view.read(cx).scroll_by(px(200.)));
+    visual.run_until_parked();
     click(&mut visual, "settings-button-label-defaults");
     assert_eq!(labels_now(&mut visual), default_labels());
     assert!(!testing::has_id(&mut visual, "settings-label-full"));

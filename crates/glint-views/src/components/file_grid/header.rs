@@ -9,7 +9,7 @@ use super::{
 
 impl FileGrid {
     /// The keys the "Sort by" header offers, in order, with their words.
-    fn sort_keys(scope: SortScope) -> Vec<(SortKey, SharedString)> {
+    fn sort_keys(scope: SortScope, color_labels: bool) -> Vec<(SortKey, SharedString)> {
         let date = match scope.place {
             SortPlace::RecycleBin => t!("Date deleted"),
             SortPlace::Gallery => t!("Date"),
@@ -24,11 +24,10 @@ impl FileGrid {
         }
         // The marks' sorts, as the list's header words them; not where rows read no marks.
         if scope.marked() {
-            columns.extend([
-                (SortKey::Label, t!("Label")),
-                (SortKey::Tags, t!("Tags")),
-                (SortKey::Comment, t!("Comment")),
-            ]);
+            if color_labels {
+                columns.push((SortKey::Label, t!("Label")));
+            }
+            columns.extend([(SortKey::Tags, t!("Tags")), (SortKey::Comment, t!("Comment"))]);
         }
         columns.push((SortKey::Size, t!("Size")));
         columns
@@ -38,7 +37,7 @@ impl FileGrid {
     /// key it scrolls sideways (the wheel moves it), and the sort in force is brought into view when it changes.
     pub(super) fn header(&mut self, sort: Sort, scope: SortScope, cx: &mut Context<Self>) -> impl IntoElement {
         let t = theme::tokens(cx).clone();
-        let columns = Self::sort_keys(scope);
+        let columns = Self::sort_keys(scope, crate::state::settings(cx).color_labels);
         let shows = (sort.key, self.sort_bar.bounds().size.width);
         if self.sort_bar_shows != Some(shows) {
             self.sort_bar_shows = Some(shows);

@@ -260,13 +260,14 @@ impl FileList {
     }
 
     /// What the header's menu is made of, taken now so the menu can be built later.
-    fn header_menu_data(view: &TabView) -> HeaderMenu {
+    fn header_menu_data(view: &TabView, color_labels: bool) -> HeaderMenu {
         HeaderMenu {
             columns: view.columns.clone(),
             sort: view.sort,
             group: view.group,
             // A search's or the Recycle Bin's columns are fixed; so is Group by in the grid.
             fixed: view.find.is_some() || view.source.recycled(),
+            color_labels,
             like_others: view.own_view.then(|| {
                 // "Like other folders again" names the kind of folder the others are.
                 let kind = view.kind;
@@ -291,7 +292,7 @@ impl FileList {
         }
         let Some(view) = self.read_tab(cx) else { return };
         self.close_header_menu(cx);
-        let data = Self::header_menu_data(&view);
+        let data = Self::header_menu_data(&view, state::settings(cx).color_labels);
         let nodes = visible_items(data.nodes());
         let menu = OpenMenu::open(nodes, t!("Columns"), at, Opens::Down, window, cx, Self::on_header_menu);
         self.header_menu = Some(HeaderOpen { menu, data });
@@ -396,6 +397,7 @@ struct HeaderMenu {
     sort: Sort,
     group: GroupBy,
     fixed: bool,
+    color_labels: bool,
     like_others: Option<SharedString>,
 }
 
@@ -420,6 +422,9 @@ impl HeaderMenu {
         if !self.fixed {
             nodes.push(Node::Heading(t!("Columns")));
             for id in COLUMN_ORDER {
+                if !self.color_labels && id == ColumnId::Label {
+                    continue;
+                }
                 row(
                     &mut nodes,
                     i18n::translate(id.def().label),
@@ -441,6 +446,9 @@ impl HeaderMenu {
         // Sort by and Group by are submenus: the columns are what a right-click on the header is for.
         let mut grouping = Vec::new();
         for option in GROUP_BYS {
+            if !self.color_labels && option.by == GroupBy::Label {
+                continue;
+            }
             row(
                 &mut grouping,
                 i18n::translate(option.label),
@@ -454,7 +462,7 @@ impl HeaderMenu {
         keys.extend(
             COLUMN_ORDER
                 .iter()
-                .filter(|&&id| !self.fixed || shown(id))
+                .filter(|&&id| (self.color_labels || id != ColumnId::Label) && (!self.fixed || shown(id)))
                 .map(|&id| (id.def().sort, i18n::translate(id.def().label), Some(id))),
         );
         for (key, label, column) in keys {
@@ -492,6 +500,7 @@ mod tests {
             },
             group: GroupBy::None,
             fixed: false,
+            color_labels: true,
             like_others: None,
         };
         let nodes = menu.nodes();

@@ -988,7 +988,13 @@ impl FileList {
         let rem = f32::from(window.rem_size());
         let width = self.width.get();
         let rems_wide = if width > 0. { width / rem } else { FIRST_WIDTH / rem };
-        let mut tracks = layout::tracks_for(&view.columns, view.source.located(), rems_wide);
+        let color_labels = state::settings(cx).color_labels;
+        let columns: Vec<ColumnId> = if color_labels {
+            view.columns.clone()
+        } else {
+            view.columns.iter().copied().filter(|&c| c != ColumnId::Label).collect()
+        };
+        let mut tracks = layout::tracks_for(&columns, view.source.located(), rems_wide);
         let width_of = |id: ColumnId| f32::from(self.column_width(id.def().width, window, cx));
         layout::leave_room(&mut tracks, width_of, rems_wide * rem, layout::NAME_ROOM * rem);
         tracks

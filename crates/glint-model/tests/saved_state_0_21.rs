@@ -153,6 +153,8 @@ fn expected() -> AppState {
             preview_width: Some(360.0),
             dual_split: Some(0.4),
             growth_days: 30,
+            // Newer than the file.
+            color_labels: false,
             labels: vec![
                 Label {
                     name: "Urgent".to_string(),

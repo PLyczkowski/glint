@@ -503,7 +503,15 @@ fn marks_corner<'a>(
     // reading direction's start (the cloud and lock marks are at its end).
     // Marks not read yet draw nothing; a label is the pill under the name, a comment the note beside the dots.
     let marks = frame.facts.read(cx).marks_of(&frame.facts_key, &entry.path);
-    let seen = marks.map(|marks| shown(&crate::state::settings(cx).labels, marks));
+    let seen = marks.map(|marks| {
+        let s = crate::state::settings(cx);
+        let mut seen = shown(if s.color_labels { &s.labels[..] } else { &[] }, marks);
+        if !s.color_labels {
+            seen.label = None;
+            seen.place = None;
+        }
+        seen
+    });
     let comment = marks
         .and_then(|marks| marks.comment.as_deref())
         .filter(|c| !c.trim().is_empty());

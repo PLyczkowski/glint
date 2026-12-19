@@ -506,15 +506,37 @@ impl LabelRows {
 impl Render for LabelRows {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = theme::tokens(cx).clone();
-        let labels = state::settings(cx).labels.clone();
+        let (enabled, labels) = {
+            let s = state::settings(cx);
+            (s.color_labels, s.labels.clone())
+        };
+        let mut rows: Vec<AnyElement> = vec![
+            widgets::switch_row(
+                "color-labels",
+                t!("Color labels"),
+                Some(t!(
+                    "Mark files and folders with colored labels, row tints, Alt+1–9 shortcuts, and a Label column"
+                )),
+                enabled,
+                false,
+                |on, _, cx| state::update(cx, |s| s.color_labels = on),
+                &t,
+            )
+            .into_any_element(),
+        ];
+        if !enabled {
+            return widgets::section("labels", t!("Labels"), None, rows, &t);
+        }
         self.sync_boxes(&labels, window, cx);
         let last = labels.len().saturating_sub(1);
         let full = labels.len() >= MAX_LABELS;
-        let mut rows: Vec<AnyElement> = vec![widgets::note(
-            t!("A label is kept in the file by its name. Renaming one changes nothing on disk: files that say the old name show the new one."),
-            &t,
-        )
-        .into_any_element()];
+        rows.push(
+            widgets::note(
+                t!("A label is kept in the file by its name. Renaming one changes nothing on disk: files that say the old name show the new one."),
+                &t,
+            )
+            .into_any_element(),
+        );
         for (i, label) in labels.iter().enumerate() {
             rows.push(self.row(i, label, last, &t, cx));
         }

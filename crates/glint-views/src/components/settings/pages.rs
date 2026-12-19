@@ -378,6 +378,11 @@ pub const SEARCH: &[Entry] = &[
     ),
     entry(
         Page::Files,
+        glint_model::english!("Color labels"),
+        "label colors tints marks alt",
+    ),
+    entry(
+        Page::Files,
         glint_model::english!("Labels"),
         "label colors names rename tags marks",
     ),

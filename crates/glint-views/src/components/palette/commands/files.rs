@@ -126,18 +126,20 @@ pub(super) fn marks(inputs: &Inputs, place: &Place, labels: &[String]) -> Vec<Co
         ));
     }
     let key_of = |maker: ActionMaker| shortcut_of(maker);
-    out.push(with_key(
-        menu(
-            "label-none",
-            t!("No label"),
-            I::X,
-            MenuEvent::SetLabel {
-                paths: paths.clone(),
-                label: None,
-            },
-        ),
-        key_of(|| Box::new(actions::ClearLabel)),
-    ));
+    if !labels.is_empty() {
+        out.push(with_key(
+            menu(
+                "label-none",
+                t!("No label"),
+                I::X,
+                MenuEvent::SetLabel {
+                    paths: paths.clone(),
+                    label: None,
+                },
+            ),
+            key_of(|| Box::new(actions::ClearLabel)),
+        ));
+    }
     out.push(with_key(
         menu(
             "edit-tags",

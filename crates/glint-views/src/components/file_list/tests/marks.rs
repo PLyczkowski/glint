@@ -75,7 +75,9 @@ fn open_marked(cx: &mut TestAppContext, disk: &FakeDisk, path: &str, items: &[(&
         tags::init_with(cx, backend);
         row_facts::init_with(cx, media);
     });
-    (open(cx, disk, path), open_gate)
+    let mut ui = open(cx, disk, path);
+    ui.visual.update(|_, cx| state::update(cx, |s| s.color_labels = true));
+    (ui, open_gate)
 }
 
 fn has(ui: &mut Ui, id: (&'static str, usize)) -> bool {

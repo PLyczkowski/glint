@@ -109,6 +109,7 @@ struct Seen {
     pin_names: BTreeMap<String, String>,
     saved: Vec<SavedSearch>,
     remotes: Vec<RemoteConnection>,
+    color_labels: bool,
     labels: Vec<MarkLabel>,
     /// The settings' find exclusions, which a search for a tag skips.
     exclusions: Vec<String>,
@@ -347,7 +348,7 @@ impl Sidebar {
                 listing,
             )
         };
-        let (switches, tiles, folded, labels, exclusions) = {
+        let (switches, tiles, folded, color_labels, labels, exclusions) = {
             let s = state::settings(cx);
             (
                 Switches {
@@ -357,7 +358,8 @@ impl Sidebar {
                 },
                 s.sidebar.sidebar_tiles,
                 s.sidebar_folded.clone(),
-                s.labels.clone(),
+                s.color_labels,
+                if s.color_labels { s.labels.clone() } else { Vec::new() },
                 s.find_exclusions.clone(),
             )
         };
@@ -383,6 +385,7 @@ impl Sidebar {
             pin_names,
             saved,
             remotes,
+            color_labels,
             labels,
             exclusions,
         };
@@ -498,7 +501,8 @@ impl Sidebar {
             _ => false,
         };
         kept && same_listing
-            && seen.labels == s.labels
+            && seen.color_labels == s.color_labels
+            && seen.labels == if s.color_labels { &s.labels[..] } else { &[] }
             && seen.location == *e.current_location()
             && Arc::ptr_eq(&seen.known, e.known_folders())
             && Arc::ptr_eq(&seen.drives, e.drives())

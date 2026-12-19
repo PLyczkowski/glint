@@ -207,6 +207,7 @@ fn tiles_are_options_of_a_named_list_with_the_files_names(cx: &mut TestAppContex
 fn the_header_names_the_sorts_and_a_click_sorts_by_it(cx: &mut TestAppContext) {
     let _guard = testing::lock();
     let mut env = env(cx, &disk(0), plain());
+    env.visual.update(|_, cx| state::update(cx, |s| s.color_labels = true));
     env.frame();
     env.visual.update(|window, _| {
         for name in [
@@ -283,6 +284,7 @@ fn the_header_offers_the_marks_sorts_in_a_folder_and_not_in_the_gallery_and_labe
     let disk = disk(0);
     disk.folder(glint_model::paths::GALLERY, vec![]);
     let mut env = env(cx, &disk, plain());
+    env.visual.update(|_, cx| state::update(cx, |s| s.color_labels = true));
     env.frame();
     let found = |env: &mut Env, name: &str| env.visual.update(|window, _| window.try_find_by_label(name).is_some());
     for name in ["Label", "Tags", "Comment"] {
@@ -1959,7 +1961,9 @@ mod marked_tiles {
             tags::init_with(cx, backend);
             row_facts::init_with(cx, source);
         });
-        env(cx, &disk(0), plain())
+        let mut e = env(cx, &disk(0), plain());
+        e.visual.update(|_, cx| state::update(cx, |s| s.color_labels = true));
+        e
     }
 
     fn pill_of(env: &mut Env, tile: usize) -> Option<Bounds<Pixels>> {

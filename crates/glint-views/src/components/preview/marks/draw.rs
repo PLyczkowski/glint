@@ -467,7 +467,11 @@ impl Render for MarksBlock {
         let unread = matches!(self.known, Known::Slow | Known::Failed);
         let adds_comment = line.is_none() && !writes && !unread;
         let wordy = facts.is_none_or(Facts::is_bare);
-        let dots_out = state::settings(cx).strip.labels_open;
+        let (labels_on, dots_open) = {
+            let s = state::settings(cx);
+            (s.color_labels, s.strip.labels_open)
+        };
+        let dots_out = labels_on && dots_open;
         let tags = facts.map_or(&[][..], |facts| &facts.tags);
         let chips: Vec<_> = tags
             .iter()
@@ -481,8 +485,10 @@ impl Render for MarksBlock {
             .items_center()
             .gap(space(1.))
             .min_h(space(CHIP))
-            .child(self.label_button(facts, wordy, dots_out, &t, cx))
-            .children(dots_out.then(|| self.label_dots(facts, &t, cx)))
+            .when(labels_on, |row| {
+                row.child(self.label_button(facts, wordy, dots_out, &t, cx))
+                    .children(dots_out.then(|| self.label_dots(facts, &t, cx)))
+            })
             .children(chips)
             .child(self.tag_adder(wordy, &t, window, cx))
             .children(adds_comment.then(|| self.comment_button(wordy, &t, cx)))

@@ -39,6 +39,9 @@ fn marks_of(paths: &[String], cx: &App) -> Vec<Marks> {
 /// `Alt+1`…`Alt+9`: gives the selection of the pane the keyboard is in the label at `index` of the labels; when
 /// every selected item has it already, takes it off.
 pub fn label_selection(index: usize, window: &mut Window, cx: &mut App) {
+    if !state::settings(cx).color_labels {
+        return;
+    }
     let paths = selection(cx);
     let Some(label) = labels(cx).get(index).map(|l| l.name.clone()) else {
         return;
@@ -50,6 +53,9 @@ pub fn label_selection(index: usize, window: &mut Window, cx: &mut App) {
 
 /// `Alt+0`: takes any label off the selection.
 pub fn clear_label(window: &mut Window, cx: &mut App) {
+    if !state::settings(cx).color_labels {
+        return;
+    }
     let paths = selection(cx);
     if !paths.is_empty() {
         set_label(paths, None, window, cx);
@@ -75,7 +81,7 @@ pub fn edit_comment(window: &mut Window, cx: &mut App) {
 /// A label pressed in a menu or chosen in the palette (`MenuEvent::SetLabel`): `paths` get it, or lose it when
 /// `label` is None or they all have it already.
 pub fn set_label(paths: Vec<String>, label: Option<String>, window: &mut Window, cx: &mut App) {
-    if paths.is_empty() {
+    if paths.is_empty() || !state::settings(cx).color_labels {
         return;
     }
     let labels = labels(cx);
@@ -281,7 +287,10 @@ mod tests {
     fn rig(cx: &mut TestAppContext, fake: &Arc<Fake>, with_explorer: bool) -> Rig {
         cx.update(testing::init);
         cx.update(|cx| {
-            state::update(cx, |s| s.labels = default_labels());
+            state::update(cx, |s| {
+                s.color_labels = true;
+                s.labels = default_labels();
+            });
             let backend: Arc<dyn Backend> = fake.clone();
             init_with(cx, backend);
         });

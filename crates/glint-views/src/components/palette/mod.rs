@@ -123,6 +123,7 @@ impl Palette {
             aware.update(cx, Aware::look_at_clipboard);
         }
         let labels: Vec<String> = state::try_settings(cx)
+            .filter(|settings| settings.color_labels)
             .map(|settings| settings.labels.iter().map(|label| label.name.clone()).collect())
             .unwrap_or_default();
         let all = commands::all_with(&inputs, &labels);

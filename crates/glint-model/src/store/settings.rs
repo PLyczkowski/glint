@@ -218,6 +218,8 @@ pub struct Settings {
     pub dual_split: Option<f64>,
     /// The disk-usage map's Growth colors: what grew in the last this many days (1, 7 or 30).
     pub growth_days: u32,
+    /// Whether color labels are enabled (row tints, label pills, shortcuts, menus, and sidebar section), off by default.
+    pub color_labels: bool,
     /// The labels a file can carry, in their order (Settings → Files → Labels).
     pub labels: Vec<Label>,
     /// The sidebar's sections that are folded to their title, by that title as the code names it ("Tags").
@@ -490,6 +492,7 @@ impl Default for Settings {
             preview_width: None,
             dual_split: None,
             growth_days: 7,
+            color_labels: false,
             labels: default_labels(),
             sidebar_folded: Vec::new(),
             quick_renames: strings(&[
@@ -570,7 +573,8 @@ impl Serialize for Settings {
                 + usize::from(self.app.escape_minimizes)
                 + usize::from(!self.startup.focus_new_tab)
                 + usize::from(!self.sidebar.shown)
-                + usize::from(self.folder.show_folder_header),
+                + usize::from(self.folder.show_folder_header)
+                + usize::from(self.color_labels),
         )?;
         out.serialize_field("theme", &self.theme)?;
         out.serialize_field("backdrop", &self.backdrop)?;
@@ -663,6 +667,9 @@ impl Serialize for Settings {
         if self.folder.show_folder_header {
             out.serialize_field("showFolderHeader", &self.folder.show_folder_header)?;
         }
+        if self.color_labels {
+            out.serialize_field("colorLabels", &self.color_labels)?;
+        }
         out.end()
     }
 }
@@ -753,4 +760,5 @@ lenient_deserialize!(Settings {
     "focusNewTab" => startup.focus_new_tab,
     "showSidebar" => sidebar.shown,
     "showFolderHeader" => folder.show_folder_header,
+    "colorLabels" => color_labels,
 });
