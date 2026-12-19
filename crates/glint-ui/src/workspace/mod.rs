@@ -319,6 +319,15 @@ impl Workspace {
         // The explorer decides what each pane shows; the keyboard follows the active pane when it moves.
         let explorer = explorer::explorer(cx);
         subscriptions.push(cx.observe_in(&explorer, window, |this, _, window, cx| this.follow_panes(window, cx)));
+        // Keep the explorer in sync with Instant Search so folder sizes load automatically on ready drives.
+        let index = crate::components::status_bar::index::shared_model(cx);
+        let explorer_for_index = explorer.clone();
+        explorer.update(cx, |e, cx| e.refresh_search_index(cx).detach());
+        subscriptions.push(cx.observe(&index, move |_, model, cx| {
+            if model.read(cx).info().is_some() {
+                explorer_for_index.update(cx, |e, cx| e.refresh_search_index(cx).detach());
+            }
+        }));
         // The preview pane comes and goes with its setting (Alt+P) and the folder shown; dual split follows settings.
         subscriptions.push(cx.observe_global_in::<state::UiState>(window, |this, window, cx| {
             this.sync_preview(window, cx);
