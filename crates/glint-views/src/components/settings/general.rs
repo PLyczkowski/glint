@@ -358,6 +358,16 @@ impl SettingsView {
                 t,
             ),
             Self::flag(
+                "folder-peek",
+                t!("Folder peek on hover"),
+                Some(t!(
+                    "Show a folder's file count, size, and file-type bar when hovering or selecting it"
+                )),
+                s.app.folder_peek,
+                |s, v| s.app.folder_peek = v,
+                t,
+            ),
+            Self::flag(
                 "haptics",
                 t!("Touchpad haptics"),
                 Some(t!(

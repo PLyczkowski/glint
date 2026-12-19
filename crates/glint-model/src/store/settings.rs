@@ -157,8 +157,8 @@ pub struct ColumnWidths {
 pub struct Settings {
     /// The interface theme, `System` by default.
     pub theme: Theme,
-    /// Optional named color scheme (built-in like `"filepilot"`, or a custom `<id>.json` in the themes folder).
-    /// `None` uses Glint's default Light/Dark/System palette. Not written while `None`.
+    /// Optional named color scheme (built-in like `"slate"`, or a custom `<id>.json` in the themes folder).
+    /// `None` uses the default Light/Dark/System palette. Not written while `None`.
     pub color_scheme: Option<String>,
     /// The window backdrop, Mica by default.
     pub backdrop: Backdrop,
@@ -394,6 +394,8 @@ pub struct AppSettings {
     pub folder_animations: bool,
     /// Pressing Escape with no active dialog, menu, search, or selection minimizes the window, off by default.
     pub escape_minimizes: bool,
+    /// Inline folder peek summary and file-type bar shown on hover or keyboard focus, off by default.
+    pub folder_peek: bool,
     /// What XYplorer's `tag.dat` gains comes into Glint when Glint starts or comes to the front.
     /// Off until chosen.
     pub follow_xyplorer: bool,
@@ -550,6 +552,7 @@ impl Default for Settings {
                 haptics: true,
                 folder_animations: false,
                 escape_minimizes: false,
+                folder_peek: false,
                 follow_xyplorer: false,
             },
         }
@@ -571,6 +574,7 @@ impl Serialize for Settings {
                 + usize::from(self.row_spacing != RowSpacing::default())
                 + usize::from(self.app.folder_animations)
                 + usize::from(self.app.escape_minimizes)
+                + usize::from(self.app.folder_peek)
                 + usize::from(!self.startup.focus_new_tab)
                 + usize::from(!self.sidebar.shown)
                 + usize::from(self.folder.show_folder_header)
@@ -657,6 +661,9 @@ impl Serialize for Settings {
         }
         if self.app.escape_minimizes {
             out.serialize_field("escapeMinimizes", &self.app.escape_minimizes)?;
+        }
+        if self.app.folder_peek {
+            out.serialize_field("folderPeek", &self.app.folder_peek)?;
         }
         if !self.startup.focus_new_tab {
             out.serialize_field("focusNewTab", &self.startup.focus_new_tab)?;
@@ -757,6 +764,7 @@ lenient_deserialize!(Settings {
     "rowSpacing" => row_spacing,
     "folderAnimations" => app.folder_animations,
     "escapeMinimizes" => app.escape_minimizes,
+    "folderPeek" => app.folder_peek,
     "focusNewTab" => startup.focus_new_tab,
     "showSidebar" => sidebar.shown,
     "showFolderHeader" => folder.show_folder_header,

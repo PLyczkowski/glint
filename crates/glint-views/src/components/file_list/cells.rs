@@ -385,7 +385,7 @@ impl FileList {
         let mut read = self.read_row(&row, cx);
         let name_cell = self.name_cell(&row, &mut read, cx);
 
-        // Flat themes (such as FilePilot) use near-full-width rows with sharper corners, crisp selection borders,
+        // Flat themes use near-full-width rows with sharper corners, crisp selection borders,
         // and high-contrast white text across all columns of an active selected row. Text still begins at 12 px
         // (`inset + 1 px border + inner_px == 12 px`) so columns stay aligned with the header.
         let flat = !t.aurora;
@@ -624,11 +624,12 @@ impl FileList {
         // the row the keyboard is on. The folder was read ahead when either came to it, so this is said before it
         // is opened.
         // Only a row that shows it builds it: a folder the pointer is not on, or the keyboard, has no cell.
-        if let Some(peek) = entry
-            .dir
-            .then(|| shows_peek(frame, entry, row.focused))
-            .filter(|&shows| shows)
-            .and_then(|_| frame.peeks.iter().find(|peek| peek.is_for(&entry.path)))
+        if frame.folder_peek
+            && let Some(peek) = entry
+                .dir
+                .then(|| shows_peek(frame, entry, row.focused))
+                .filter(|&shows| shows)
+                .and_then(|_| frame.peeks.iter().find(|peek| peek.is_for(&entry.path)))
         {
             name_cell = name_cell.child(div().flex_1().min_w_0()).child(peek_cell(i, peek, t));
         }

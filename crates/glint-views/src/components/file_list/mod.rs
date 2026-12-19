@@ -371,6 +371,8 @@ pub(crate) struct Frame {
     pub col_dx: Vec<(ColumnId, f32)>,
     /// The column currently being dragged to reorder, if any.
     pub dragging_col: Option<ColumnId>,
+    /// Whether hovering or focusing a folder displays its inline summary peek and type bar.
+    pub folder_peek: bool,
 }
 
 /// What a folder's row says of the folder before it is opened: it was read ahead when the pointer came to rest on
@@ -1183,6 +1185,7 @@ impl Frame {
             tokens: theme::tokens(cx).clone(),
             col_dx: Vec::new(),
             dragging_col: None,
+            folder_peek: false,
         }
     }
 
@@ -1217,6 +1220,7 @@ impl FileList {
         let lines = layout_rows::line_count(&view.rows);
         let settings = state::settings(cx);
         let thumbnails = settings.preview.list_thumbnails;
+        let folder_peek = settings.app.folder_peek;
         let row_h = row_height(settings.row_spacing);
         let row_px = f32::from(row_h.to_pixels(window.rem_size()));
         let box_px = (f32::from(window.rem_size()) * 1.25)
@@ -1293,6 +1297,7 @@ impl FileList {
             scale: window.scale_factor(),
             peeks,
             hovered_folder: self.hovered_folder.clone(),
+            folder_peek,
             a11y_active: window.is_a11y_active() || cfg!(any(test, feature = "test-support")),
             tokens: t.clone(),
         })
