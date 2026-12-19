@@ -263,6 +263,11 @@ pub const SEARCH: &[Entry] = &[
     ),
     entry(
         Page::Files,
+        glint_model::english!("Escape minimizes window"),
+        "esc key minimize close hide window taskbar",
+    ),
+    entry(
+        Page::Files,
         glint_model::english!("Show hidden items"),
         "hidden files system files dotfiles",
     ),

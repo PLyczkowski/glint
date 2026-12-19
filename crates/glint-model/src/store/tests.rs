@@ -358,6 +358,19 @@ fn folder_animations_omits_default_and_round_trips() {
 }
 
 #[test]
+fn escape_minimizes_omits_default_and_round_trips() {
+    let default = AppState::default();
+    assert!(!default.settings.app.escape_minimizes);
+    let default_json = persisted_json(&default).unwrap();
+    assert!(!default_json.contains("escapeMinimizes"));
+    let mut state = AppState::default();
+    state.settings.app.escape_minimizes = true;
+    let json = persisted_json(&state).unwrap();
+    assert!(json.contains(r#""escapeMinimizes":true"#), "{json}");
+    assert_eq!(load_persisted(&json), state);
+}
+
+#[test]
 fn focus_new_tab_omits_default_and_round_trips() {
     let default = AppState::default();
     assert!(default.settings.startup.focus_new_tab);

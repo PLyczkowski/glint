@@ -223,6 +223,7 @@ fn expected() -> AppState {
                 haptics: false,
                 // Newer than the file.
                 folder_animations: false,
+                escape_minimizes: false,
                 follow_xyplorer: true,
             },
         },

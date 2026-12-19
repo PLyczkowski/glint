@@ -3,6 +3,7 @@
 use crate::components::menus;
 use crate::explorer::{self, Explorer};
 use crate::kit::prelude::*;
+use crate::state;
 use crate::workspace::Workspace;
 
 /// What the window does with an Escape that nothing in it used.
@@ -31,8 +32,10 @@ impl Fallback {
             .is_some_and(|tab| tab.find.is_some() || !tab.filter.is_empty());
         if searching {
             Some(Self::ClearSearch)
+        } else if state::try_settings(cx).is_some_and(|s| s.app.escape_minimizes) && window.is_minimizable() {
+            Some(Self::Minimize)
         } else {
-            window.is_minimizable().then_some(Self::Minimize)
+            None
         }
     }
 }
@@ -104,6 +107,9 @@ mod tests {
         assert_eq!(fallback(&mut visual, &escape), Some(Fallback::ClearSearch));
         testing::press(&mut visual, "escape");
         assert_eq!(filter_and_selected(&mut visual).0, "");
+        // Default off: Escape does not minimize once nothing is left to clear.
+        assert_eq!(fallback(&mut visual, &escape), None);
+        visual.update(|_, cx| crate::state::update(cx, |s| s.app.escape_minimizes = true));
         assert_eq!(fallback(&mut visual, &escape), Some(Fallback::Minimize));
     }
 
@@ -112,6 +118,7 @@ mod tests {
         let _guard = testing::lock();
         let (mut visual, workspace) = open_workspace(cx);
         visual.update(|window, cx| {
+            crate::state::update(cx, |s| s.app.escape_minimizes = true);
             workspace.update(cx, |workspace, cx| workspace.focus_files(window, cx));
             Workspace::explorer(cx, |e, cx| {
                 e.set_filter("notes", None, cx);
@@ -145,6 +152,7 @@ mod tests {
     fn escape_is_not_the_windows_under_a_dialog_a_menu_or_a_drag(cx: &mut TestAppContext) {
         let _guard = testing::lock();
         let (mut visual, workspace) = open_workspace(cx);
+        visual.update(|_, cx| crate::state::update(cx, |s| s.app.escape_minimizes = true));
         let escape = pressed("escape");
 
         visual.update(crate::dialogs::shortcuts::open);

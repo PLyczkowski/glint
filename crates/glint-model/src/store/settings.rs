@@ -376,7 +376,7 @@ pub struct CompareSettings {
 
 /// The app itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(clippy::struct_excessive_bools, reason = "four independent app behavior flags")]
+#[expect(clippy::struct_excessive_bools, reason = "five independent app behavior flags")]
 pub struct AppSettings {
     /// Updates download in the background and install on quitting Glint or after a start with Windows (Settings →
     /// About); off, Glint only says a new version is out.
@@ -385,6 +385,8 @@ pub struct AppSettings {
     pub haptics: bool,
     /// Zoom and transition animations when opening folders or switching tabs, off by default.
     pub folder_animations: bool,
+    /// Pressing Escape with no active dialog, menu, search, or selection minimizes the window, off by default.
+    pub escape_minimizes: bool,
     /// What XYplorer's `tag.dat` gains comes into Glint when Glint starts or comes to the front.
     /// Off until chosen.
     pub follow_xyplorer: bool,
@@ -538,6 +540,7 @@ impl Default for Settings {
                 auto_update: true,
                 haptics: true,
                 folder_animations: false,
+                escape_minimizes: false,
                 follow_xyplorer: false,
             },
         }
@@ -557,6 +560,7 @@ impl Serialize for Settings {
                 + usize::from(!self.new_tab_folder.as_os_str().is_empty())
                 + usize::from(self.row_spacing != RowSpacing::default())
                 + usize::from(self.app.folder_animations)
+                + usize::from(self.app.escape_minimizes)
                 + usize::from(!self.startup.focus_new_tab)
                 + usize::from(!self.sidebar.shown)
                 + usize::from(self.folder.show_folder_header),
@@ -636,6 +640,9 @@ impl Serialize for Settings {
         }
         if self.app.folder_animations {
             out.serialize_field("folderAnimations", &self.app.folder_animations)?;
+        }
+        if self.app.escape_minimizes {
+            out.serialize_field("escapeMinimizes", &self.app.escape_minimizes)?;
         }
         if !self.startup.focus_new_tab {
             out.serialize_field("focusNewTab", &self.startup.focus_new_tab)?;
@@ -731,6 +738,7 @@ lenient_deserialize!(Settings {
     "newTabFolder" => new_tab_folder with path_json::deserialize,
     "rowSpacing" => row_spacing,
     "folderAnimations" => app.folder_animations,
+    "escapeMinimizes" => app.escape_minimizes,
     "focusNewTab" => startup.focus_new_tab,
     "showSidebar" => sidebar.shown,
     "showFolderHeader" => folder.show_folder_header,

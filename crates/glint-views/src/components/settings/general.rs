@@ -516,6 +516,16 @@ impl SettingsView {
                 |s, v| s.startup.focus_new_tab = v,
                 t,
             ),
+            Self::flag(
+                "escape-minimizes",
+                t!("Escape minimizes window"),
+                Some(t!(
+                    "Minimize the window when pressing Escape with no open menu, search, or selection"
+                )),
+                s.app.escape_minimizes,
+                |s, v| s.app.escape_minimizes = v,
+                t,
+            ),
         ]
     }
 
