@@ -649,26 +649,42 @@ impl Explorer {
         }
     }
 
-    /// A folder whose own view is a grid or a list opens as it; with per-folder views on, navigating from a grid
-    /// folder into an unsaved folder falls back to a list (initial tab restore keeps the session's view).
+    /// A folder whose own view is a grid or a list opens as it; a folder containing only visual files with no saved
+    /// view preference opens as a grid without saving a preset; with per-folder views on, navigating from a grid
+    /// folder into an unsaved non-visual folder falls back to a list (initial tab restore keeps the session's view).
     fn apply_wanted_view(&mut self, id: TabId, kind: FolderKind, left_another: bool, cx: &mut Context<Self>) {
-        let per_folder = super::model::Prefs::one(cx, |s| s.folder.per_folder_views);
+        let prefs = super::model::Prefs::read(cx);
+        let per_folder = prefs.list.per_folder_views;
         let Some(tab) = self.tabs.get(&id) else {
             return;
         };
-        let own = (per_folder && tab.find.is_none() && !tab.location.is_this_pc())
+        let regular_folder = tab.find.is_none() && !tab.location.is_this_pc() && !tab.location.is_recycle_bin();
+        let own = (per_folder && regular_folder)
             .then(|| self.memory.folder_view(&tab.location).and_then(|v| v.view))
             .flatten();
         let by_place = (per_folder && matches!(kind, FolderKind::Recent | FolderKind::Gallery | FolderKind::Downloads))
             .then(|| kind.def().view)
             .flatten();
+        let visual_only = (per_folder
+            && regular_folder
+            && own.is_none()
+            && by_place.is_none()
+            && tab.view != super::types::ViewMode::Columns
+            && tab.listing.as_ref().is_some_and(|listed| {
+                glint_model::file_types::is_visual_only_folder(
+                    &listed.entries,
+                    prefs.list.show_hidden,
+                    &prefs.list.hide_patterns,
+                )
+            }))
+        .then_some(super::types::ViewMode::Grid);
         let fallback = (left_another
             && per_folder
             && tab.find.is_none()
             && !tab.location.is_this_pc()
             && tab.view == super::types::ViewMode::Grid)
             .then_some(super::types::ViewMode::List);
-        if let Some(wanted) = own.or(by_place).or(fallback)
+        if let Some(wanted) = own.or(by_place).or(visual_only).or(fallback)
             && wanted != tab.view
         {
             self.update_tab(id, |t| t.view = wanted);

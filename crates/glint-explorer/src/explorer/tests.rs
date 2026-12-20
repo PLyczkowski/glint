@@ -2265,6 +2265,62 @@ fn per_folder_view_remembers_grid_after_closing_tab_and_falls_back_to_list_for_u
 }
 
 #[gpui_kit::test]
+fn visual_only_folder_opens_in_grid_without_saving_preset_until_overridden(cx: &mut TestAppContext) {
+    let _guard = testing::lock();
+    let h = harness(cx);
+    standard_disk(&h.disk);
+    h.disk.folder(
+        "C:\\art",
+        vec![
+            file("C:\\art", "a.png", 100, 1),
+            file("C:\\art", "b.mp4", 200, 2),
+            file("C:\\art", "a.png.import", 10, 3),
+        ],
+    );
+    h.disk.folder(
+        "C:\\art_with_sub",
+        vec![
+            file("C:\\art_with_sub", "a.png", 100, 1),
+            folder("C:\\art_with_sub", "raw"),
+        ],
+    );
+    cx.update(|cx| {
+        crate::state::update(cx, |s| {
+            s.hide_patterns = vec!["*.import".into()];
+        });
+    });
+
+    // Entering a visual-only folder switches to Grid without writing a per-folder preset.
+    assert!(h.go(cx, "C:\\art"));
+    h.read(cx, |e| {
+        assert_eq!(e.active_tab().expect("a tab").view, ViewMode::Grid);
+        assert_eq!(e.memory().folder_view(&Location::parse("C:\\art")), None);
+    });
+
+    // Leaving to a folder that also has a subfolder reverts to List.
+    assert!(h.go(cx, "C:\\art_with_sub"));
+    h.read(cx, |e| {
+        assert_eq!(e.active_tab().expect("a tab").view, ViewMode::List);
+    });
+
+    // Re-entering C:\art switches back to Grid, and explicitly choosing List saves the preference.
+    assert!(h.go(cx, "C:\\art"));
+    h.read(cx, |e| assert_eq!(e.active_tab().expect("a tab").view, ViewMode::Grid));
+    h.run(cx, |e, cx| e.set_view(ViewMode::List, None, cx));
+    h.read(cx, |e| {
+        assert_eq!(
+            e.memory().folder_view(&Location::parse("C:\\art")).and_then(|v| v.view),
+            Some(ViewMode::List)
+        );
+    });
+
+    // Once saved as List, leaving and re-entering honors the explicit List preference.
+    assert!(h.go(cx, "C:\\a"));
+    assert!(h.go(cx, "C:\\art"));
+    h.read(cx, |e| assert_eq!(e.active_tab().expect("a tab").view, ViewMode::List));
+}
+
+#[gpui_kit::test]
 fn hide_patterns_hide_matching_entries_until_show_hidden_is_on(cx: &mut TestAppContext) {
     let _guard = testing::lock();
     let h = harness(cx);

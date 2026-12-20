@@ -637,6 +637,32 @@ pub fn is_picture_or_video(entry: &FileEntry) -> bool {
     !entry.dir && is_picture_or_video_ext(entry.ext())
 }
 
+/// Whether `entry` is a visual file (an image or video, excluding text-based terminal recordings).
+#[must_use]
+pub fn is_visual_file(entry: &FileEntry) -> bool {
+    is_picture_or_video(entry) && entry.ext() != "cast"
+}
+
+/// Whether a folder listing has at least one visible entry and every visible entry is a visual file
+/// (ignoring subfolders as non-visual and skipping hidden or pattern-hidden items while `show_hidden` is off).
+#[must_use]
+pub fn is_visual_only_folder(entries: &[FileEntry], show_hidden: bool, hide_patterns: &[String]) -> bool {
+    let mut any = false;
+    for entry in entries {
+        if !show_hidden
+            && (crate::entries::is_hidden(entry)
+                || crate::entries::matches_any_hide_pattern(&entry.lower, hide_patterns))
+        {
+            continue;
+        }
+        if !is_visual_file(entry) {
+            return false;
+        }
+        any = true;
+    }
+    any
+}
+
 /// Shortcuts, executables and icon files whose real Windows shell icon varies per file on disk rather than by
 /// extension alone.
 #[must_use]
@@ -863,6 +889,41 @@ mod tests {
         assert!(is_video_entry(&entry("a.mkv")));
         assert!(!is_video_entry(&entry("a.png")));
         assert!(!is_video_entry(&entry("clips.mp4/")));
+    }
+
+    #[test]
+    fn visual_only_folder_checks_visible_images_and_videos() {
+        let mut hidden_ini = entry("desktop.ini");
+        hidden_ini.attrs |= crate::entries::attr::HIDDEN;
+        let patterns = vec!["*.import".to_string()];
+
+        assert!(!is_visual_only_folder(&[], false, &patterns));
+        assert!(is_visual_only_folder(
+            &[
+                entry("hero.png"),
+                entry("clip.mp4"),
+                entry("hero.png.import"),
+                hidden_ini.clone()
+            ],
+            false,
+            &patterns
+        ));
+        assert!(!is_visual_only_folder(
+            &[entry("hero.png"), hidden_ini],
+            true,
+            &patterns
+        ));
+        assert!(!is_visual_only_folder(
+            &[entry("hero.png"), entry("sub/")],
+            false,
+            &patterns
+        ));
+        assert!(!is_visual_only_folder(
+            &[entry("hero.png"), entry("notes.txt")],
+            false,
+            &patterns
+        ));
+        assert!(!is_visual_only_folder(&[entry("demo.cast")], false, &patterns));
     }
 
     #[test]
