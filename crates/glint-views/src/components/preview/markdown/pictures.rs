@@ -11,7 +11,7 @@ use crate::components::preview::sources::{Fut, Sources, sources};
 use crate::core_bridge::entry_at;
 use crate::kit::MissingImage;
 use crate::kit::prelude::*;
-use crate::{interface_size, t, theme};
+use crate::{t, theme};
 use glint_core::doctext::{self, INSIDE};
 use glint_model::paths::{linked_path, split_extension, url_name, volume_of};
 use gpui_kit::base::TextSelection;
@@ -277,8 +277,7 @@ impl Pictures {
             let widest = window.scale_factor()
                 * window.display(cx).map_or_else(
                     || f32::from(window.viewport_size().width),
-                    // The display's own pixels don't have the interface's size in them, as the window's do.
-                    |display| f32::from(display.bounds().size.width) / interface_size::times(),
+                    |display| f32::from(display.bounds().size.width),
                 );
             pictures.update(cx, |pictures, cx| pictures.picture(&address, widest, cx))
         }))

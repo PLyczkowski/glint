@@ -90,9 +90,7 @@ pub(crate) fn outcome(path: &Path, size: u32, lookup: bool, icon_only: bool) -> 
     }
     // A type Windows has no thumbnail handler for, and Glint makes its own of: nothing is cached to
     // look up, so it's made with the rest, on the threads that make.
-    if !dir
-        && let Some(own) = own_thumbnail(path)
-    {
+    if !dir && let Some(own) = own_thumbnail(path) {
         if lookup {
             return Outcome::NotCached;
         }

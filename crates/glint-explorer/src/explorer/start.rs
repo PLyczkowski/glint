@@ -150,7 +150,7 @@ impl Explorer {
                     Some(&ViewMode::Columns) => ViewMode::Columns,
                     _ => ViewMode::List,
                 };
-                let mut tab = Tab::blank(id, location.clone(), view, None);
+                let mut tab = Tab::blank(id, location.clone(), view, None).with_tiles(pane.tiles_of(i));
                 tab.pinned = pane.pinned.as_ref().and_then(|p| p.get(i)).copied().unwrap_or(false);
                 tab.custom_name = pane
                     .names
@@ -193,44 +193,33 @@ impl Explorer {
         if !self.startup.restored {
             return;
         }
-        let session = Session {
+        if self.memory.set_session(self.session_now()) {
+            cx.emit(ExplorerEvent::MemoryChanged);
+        }
+    }
+
+    /// The panes and their tabs as they are now, for the next start or a workspace.
+    pub(super) fn session_now(&self) -> Session {
+        let pane = |pane: &Pane| {
+            let tabs = || pane.tabs.iter().map(|id| self.tabs.get(id));
+            let pinned_vec: Vec<bool> = tabs().map(|t| t.is_some_and(|t| t.pinned)).collect();
+            let names_vec: Vec<Option<String>> = tabs().map(|t| t.and_then(|t| t.custom_name.clone())).collect();
+            let tiles: Vec<_> = tabs().map(|t| t.and_then(|t| t.tiles)).collect();
+            SessionPane {
+                paths: tabs()
+                    .map(|t| t.map_or_else(Location::default, |t| t.location.clone()))
+                    .collect(),
+                active: pane.tabs.iter().position(|&t| t == pane.active).unwrap_or(0),
+                views: Some(tabs().map(|t| t.map_or(ViewMode::List, |t| t.view)).collect()),
+                pinned: pinned_vec.iter().any(|&p| p).then_some(pinned_vec),
+                names: names_vec.iter().any(Option::is_some).then_some(names_vec),
+                tiles: tiles.iter().any(Option::is_some).then_some(tiles),
+            }
+        };
+        Session {
             dual: self.dual_view.shown,
             active_pane: self.active_pane,
-            panes: self
-                .panes
-                .iter()
-                .map(|pane| {
-                    let pinned_vec: Vec<bool> = pane
-                        .tabs
-                        .iter()
-                        .map(|id| self.tabs.get(id).is_some_and(|t| t.pinned))
-                        .collect();
-                    let names_vec: Vec<Option<String>> = pane
-                        .tabs
-                        .iter()
-                        .map(|id| self.tabs.get(id).and_then(|t| t.custom_name.clone()))
-                        .collect();
-                    SessionPane {
-                        paths: pane
-                            .tabs
-                            .iter()
-                            .map(|id| self.tabs.get(id).map_or_else(Location::default, |t| t.location.clone()))
-                            .collect(),
-                        active: pane.tabs.iter().position(|&t| t == pane.active).unwrap_or(0),
-                        views: Some(
-                            pane.tabs
-                                .iter()
-                                .map(|id| self.tabs.get(id).map_or(ViewMode::List, |t| t.view))
-                                .collect(),
-                        ),
-                        pinned: pinned_vec.iter().any(|&p| p).then_some(pinned_vec),
-                        names: names_vec.iter().any(Option::is_some).then_some(names_vec),
-                    }
-                })
-                .collect(),
-        };
-        if self.memory.set_session(session) {
-            cx.emit(ExplorerEvent::MemoryChanged);
+            panes: self.panes.iter().map(pane).collect(),
         }
     }
 

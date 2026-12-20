@@ -273,6 +273,29 @@ fn optional_fields_round_trip_and_stay_out_when_unset() {
     assert_eq!(load_persisted(&json), state);
 }
 
+/// The tiles' sizes of zoomed tabs came after the file format too: they are written only once a tab has its own, and a
+/// size this version doesn't know leaves every tab to follow Settings.
+#[test]
+fn a_tabs_own_tile_size_round_trips_and_stays_out_while_no_tab_has_one() {
+    let pane = SessionPane {
+        paths: vec![place("C:\\"), place("D:\\")],
+        active: 0,
+        views: Some(vec![ViewMode::Grid, ViewMode::Grid]),
+        tiles: Some(vec![None, Some(TileSize::Huge)]),
+        ..Default::default()
+    };
+    let json = serde_json::to_string(&pane).unwrap();
+    assert!(json.contains(r#""tiles":[null,"huge"]"#), "{json}");
+    let read: SessionPane = serde_json::from_str(&json).unwrap();
+    assert_eq!(read, pane);
+    assert_eq!([0, 1, 2].map(|i| read.tiles_of(i)), [None, Some(TileSize::Huge), None]);
+
+    let newer: SessionPane = serde_json::from_str(&json.replace("huge", "colossal")).unwrap();
+    assert_eq!((newer.paths.len(), newer.tiles), (2, None));
+    let older: SessionPane = serde_json::from_str(r#"{"paths":["C:\\"],"active":0}"#).unwrap();
+    assert_eq!(older.tiles_of(0), None);
+}
+
 /// Clean up's settings came after the file format: a file from before them loads with their defaults, and they are
 /// written only once something differs, so that file stays as it was.
 #[test]

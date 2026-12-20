@@ -31,19 +31,20 @@ impl Explorer {
         })
     }
 
-    /// Adds a tab for `location` to `pane`, after `after` (default: the pane's active tab), shown as `view`
-    /// (default: the active tab's), with `select` selected once it opens. Does not show it.
+    /// Adds a tab for `location` to `pane`, after `after` (default: the pane's active tab), with the view and the tile
+    /// size of `like` (default: the active tab) and `select` selected once it opens. Does not show it.
     pub(super) fn add_tab(
         &mut self,
         location: Location,
         pane: usize,
         after: Option<TabId>,
-        view: Option<ViewMode>,
+        like: Option<TabId>,
         select: Option<&Path>,
     ) -> TabId {
-        let view = view
-            .or_else(|| self.active_tab().map(|t| t.view))
-            .unwrap_or(ViewMode::List);
+        let (view, tiles) = self
+            .tabs
+            .get(&like.unwrap_or_else(|| self.active_tab_id()))
+            .map_or((ViewMode::List, None), |t| (t.view, t.tiles));
         let id = self.new_tab_id();
         let pane = if pane < self.panes.len() { pane } else { 0 };
         let pinned = self.pinned_count(pane);
@@ -58,7 +59,8 @@ impl Explorer {
                 .max(pinned);
             p.tabs.insert(at, id);
         }
-        self.tabs.insert(id, Tab::blank(id, location, view, select));
+        self.tabs
+            .insert(id, Tab::blank(id, location, view, select).with_tiles(tiles));
         id
     }
 
@@ -131,7 +133,10 @@ impl Explorer {
         } else {
             source_view
         };
-        let added = self.add_tab(target, pane, Some(from), Some(view), None);
+        let added = self.add_tab(target, pane, Some(from), Some(from), None);
+        if let Some(tab) = self.tabs.get_mut(&added) {
+            tab.view = view;
+        }
         if let Some(p) = self.panes.get_mut(pane) {
             p.active = added;
         }
@@ -218,7 +223,10 @@ impl Explorer {
         } else {
             None
         };
-        let id = self.add_tab(location, self.active_pane, None, view, None);
+        let id = self.add_tab(location, self.active_pane, None, None, None);
+        if let (Some(view), Some(tab)) = (view, self.tabs.get_mut(&id)) {
+            tab.view = view;
+        }
         self.activate_tab(id, cx);
     }
 
@@ -243,7 +251,10 @@ impl Explorer {
         } else {
             None
         };
-        let added = self.add_tab(location, pane, Some(after), view, None);
+        let added = self.add_tab(location, pane, Some(after), Some(from), None);
+        if let (Some(view), Some(tab)) = (view, self.tabs.get_mut(&added)) {
+            tab.view = view;
+        }
         self.opened_from = Some((from, added));
         if focus {
             self.activate_tab(added, cx);
@@ -258,8 +269,8 @@ impl Explorer {
         let (Some(tab), Some(pane)) = (self.tabs.get(&id), self.pane_of(id)) else {
             return;
         };
-        let (location, view) = (tab.location.clone(), tab.view);
-        let added = self.add_tab(location, pane, Some(id), Some(view), None);
+        let location = tab.location.clone();
+        let added = self.add_tab(location, pane, Some(id), Some(id), None);
         self.activate_tab(added, cx);
     }
 
@@ -323,6 +334,7 @@ impl Explorer {
             location: tab.location.clone(),
             view: tab.view,
             custom_name: tab.custom_name.clone(),
+            tiles: tab.tiles,
             pane,
             index,
         });
@@ -498,7 +510,7 @@ impl Explorer {
         } else {
             return;
         }
-        let mut tab = Tab::blank(id, last.location, last.view, None);
+        let mut tab = Tab::blank(id, last.location, last.view, None).with_tiles(last.tiles);
         tab.custom_name = last.custom_name;
         self.tabs.insert(id, tab);
         self.activate_tab(id, cx);
@@ -678,14 +690,15 @@ impl Explorer {
         if self.dual_view.shown || self.pane_of(id) != Some(0) {
             return;
         }
-        let (location, view) = (tab.location.clone(), tab.view);
+        let (location, view, tiles) = (tab.location.clone(), tab.view, tab.tiles);
         let Some(left) = self.panes.first().cloned() else {
             return;
         };
         let right = self.panes.get(1).cloned();
         if left.tabs.len() < 2 {
             let copy = self.new_tab_id();
-            self.tabs.insert(copy, Tab::blank(copy, location, view, None));
+            self.tabs
+                .insert(copy, Tab::blank(copy, location, view, None).with_tiles(tiles));
             let second = match right {
                 Some(right) => Pane {
                     tabs: right.tabs.iter().copied().chain([copy]).collect(),
@@ -771,8 +784,9 @@ impl Explorer {
             // A new right pane starts on the folder you're in.
             let id = self.new_tab_id();
             let location = self.current_location().clone();
-            let view = self.active_tab().map_or(ViewMode::List, |t| t.view);
-            self.tabs.insert(id, Tab::blank(id, location, view, None));
+            let (view, tiles) = self.active_tab().map_or((ViewMode::List, None), |t| (t.view, t.tiles));
+            self.tabs
+                .insert(id, Tab::blank(id, location, view, None).with_tiles(tiles));
             self.panes.push(Pane {
                 tabs: vec![id],
                 active: id,

@@ -10,8 +10,10 @@ use super::rows::{RowFileMarks, RowFileMedia, RowSpec, Rows};
 use super::types::{FindRun, Listed, LoadState, NoAccess, TabId, ViewMode};
 use glint_model::columns::{ColumnId, FolderKind};
 use glint_model::entries::{FileEntry, Sort, SortKey};
+use glint_model::grid::TileSize;
 use glint_model::groups::GroupBy;
 use glint_model::location::Location;
+use glint_model::store::Settings;
 use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -441,6 +443,8 @@ pub struct Tab {
     pub pinned: bool,
     /// Custom label shown on the tab instead of the folder's own name (`None` uses the folder name).
     pub custom_name: Option<String>,
+    /// The size its grid's tiles were zoomed to. `None` follows Settings ([`Tab::tile_size`]).
+    pub tiles: Option<TileSize>,
     /// The sort in force here: the folder's own, else its kind's, else Settings' (resolved, not stored).
     pub sort: Sort,
     /// Group by in force (the list only; Settings → Files).
@@ -505,6 +509,7 @@ impl Tab {
             view,
             pinned: false,
             custom_name: None,
+            tiles: None,
             sort: Sort {
                 key: SortKey::Name,
                 desc: false,
@@ -524,6 +529,19 @@ impl Tab {
             nav: NavState::default(),
             rereading: Rereading::Idle,
         }
+    }
+
+    /// The same tab, its grid's tiles at `size` (none to follow Settings).
+    #[must_use]
+    pub(super) fn with_tiles(mut self, size: Option<TileSize>) -> Tab {
+        self.tiles = size;
+        self
+    }
+
+    /// How big its grid's tiles are: the size it was zoomed to, or Settings'.
+    #[must_use]
+    pub fn tile_size(&self, settings: &Settings) -> TileSize {
+        self.tiles.unwrap_or(settings.tile_size)
     }
 
     /// Whether `rows` were built from exactly these entries.

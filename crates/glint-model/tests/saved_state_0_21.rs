@@ -277,6 +277,7 @@ fn expected() -> AppState {
                     views: Some(vec![ViewMode::Grid, ViewMode::List, ViewMode::Columns]),
                     pinned: None,
                     names: None,
+                    tiles: None,
                 },
                 SessionPane {
                     paths: locations(&["shell:RecycleBinFolder", r"\\nas\photos\2024", r"D:\Projects"]),
@@ -284,6 +285,7 @@ fn expected() -> AppState {
                     views: Some(vec![ViewMode::List, ViewMode::Grid, ViewMode::List]),
                     pinned: None,
                     names: None,
+                    tiles: None,
                 },
             ],
         }),
@@ -300,6 +302,7 @@ fn expected() -> AppState {
                         views: Some(vec![ViewMode::Grid, ViewMode::List]),
                         pinned: None,
                         names: None,
+                        tiles: None,
                     },
                     SessionPane {
                         paths: locations(&[r"\\nas\photos\2024", r"D:\Camera\backup.7z"]),
@@ -307,6 +310,7 @@ fn expected() -> AppState {
                         views: Some(vec![ViewMode::Grid, ViewMode::Grid]),
                         pinned: None,
                         names: None,
+                        tiles: None,
                     },
                 ],
             },
