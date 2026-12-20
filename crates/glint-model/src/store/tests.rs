@@ -184,6 +184,22 @@ fn pictures_on_folders_stay_out_of_the_file_until_they_are_switched_off() {
 }
 
 #[test]
+fn tile_names_and_quick_look_plays_stay_out_of_the_file_until_switched_off() {
+    let mut state = AppState::default();
+    let json = persisted_json(&state).unwrap();
+    for key in ["tileNames", "quickLookPlays"] {
+        assert!(!json.contains(key), "{key} in {json}");
+    }
+    let settings = &mut state.settings;
+    settings.grid.names = false;
+    settings.quick_look.plays = false;
+    let json = persisted_json(&state).unwrap();
+    let kept = r#""tileNames":false,"quickLookPlays":false,"#;
+    assert!(json.contains(kept), "{json}");
+    assert_eq!(load_persisted(&json), state);
+}
+
+#[test]
 fn fast_moves_stay_out_of_the_file_until_they_are_switched_off() {
     let mut state = AppState::default();
     assert!(state.settings.transfers.fast);

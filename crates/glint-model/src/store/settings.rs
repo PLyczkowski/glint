@@ -411,6 +411,8 @@ pub struct FolderSettings {
 pub struct GridSettings {
     /// Whether a folder's tile shows the first pictures in it, on by default.
     pub folder_pictures: bool,
+    /// Whether a tile says its item's name under the picture, on by default.
+    pub names: bool,
 }
 
 /// What Quick Look does when Space opens it.
@@ -675,7 +677,10 @@ impl Default for Settings {
                 readme_open: false,
                 show_folder_header: false,
             },
-            grid: GridSettings { folder_pictures: true },
+            grid: GridSettings {
+                folder_pictures: true,
+                names: true,
+            },
             quick_look: QuickLookSettings { plays: true },
             startup: StartupSettings {
                 restore_tabs: true,
@@ -752,6 +757,7 @@ impl Serialize for Settings {
             is_chosen(&self.custom_commands),
             !self.transfers.fast,
             !self.grid.folder_pictures,
+            !self.grid.names,
             !self.quick_look.plays,
             !self.hide_patterns.is_empty(),
             self.sidebar.horizontal_tabs,
@@ -804,6 +810,9 @@ impl Serialize for Settings {
         out.serialize_field("tileSize", &self.tile_size)?;
         if !self.grid.folder_pictures {
             out.serialize_field("folderPictures", &self.grid.folder_pictures)?;
+        }
+        if !self.grid.names {
+            out.serialize_field("tileNames", &self.grid.names)?;
         }
         if !self.quick_look.plays {
             out.serialize_field("quickLookPlays", &self.quick_look.plays)?;
@@ -936,6 +945,7 @@ lenient_deserialize!(Settings {
     "listThumbnails" => preview.list_thumbnails,
     "tileSize" => tile_size,
     "folderPictures" => grid.folder_pictures,
+    "tileNames" => grid.names,
     "quickLookPlays" => quick_look.plays,
     "confirmDelete" => file_ops.confirm_delete,
     "cleanup" => cleanup,

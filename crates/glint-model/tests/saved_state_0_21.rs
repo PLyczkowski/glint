@@ -196,7 +196,10 @@ fn expected() -> AppState {
                 details_open: false,
                 labels_open: false,
             },
-            grid: GridSettings { folder_pictures: true },
+            grid: GridSettings {
+                folder_pictures: true,
+                names: true,
+            },
             quick_look: QuickLookSettings { plays: true },
             folder: FolderSettings {
                 per_folder_views: false,
