@@ -28,6 +28,16 @@ This checkout maintains **one release build** (`target\ui\release\Glint.exe`) th
 
 Put temporary worktrees, scratch files, and disposable test output under `.tmp/` (gitignored), never `tmp/`.
 
+## Showcase screenshot
+
+After GUI changes, regenerate `screenshots/showcase.png` with:
+
+```powershell
+pwsh -NoProfile -ExecutionPolicy Bypass -File scripts\showcase.ps1
+```
+
+Pass `-SkipBuild` to re-capture/re-composite without rebuilding the debug binary, or `-Refetch` to re-download the curated Creative Commons photos cached in `.tmp\showcase\demo\Media\`. The script runs isolated Light and Dark debug captures on a separate virtual desktop (never touching your live `Glint.exe` or `%APPDATA%`) using temporary demo folders under `.tmp\showcase\demo\`.
+
 ## Fork workflow (downstream sync only)
 
 - `origin` is `PLyczkowski/slate-files` (this fork, branded as **Slate Files**); `upstream` is `shadijhade/glint` (the original project).
