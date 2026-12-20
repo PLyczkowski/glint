@@ -134,6 +134,8 @@ pub struct CommandBar {
     drawer_focus: Option<FocusHandle>,
     /// The button whose menu a press closed last, and when.
     dismissed: Option<(&'static str, Instant)>,
+    /// Optional centered view placed in the middle of the top bar (between open drag spacers).
+    center: Option<AnyView>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -184,8 +186,15 @@ impl CommandBar {
             drawer,
             drawer_focus: None,
             dismissed: None,
+            center: None,
             _subscriptions: subscriptions,
         }
+    }
+
+    /// Places `view` in the horizontal center of the top bar between two open drag spacers.
+    pub fn set_center(&mut self, view: AnyView, cx: &mut Context<Self>) {
+        self.center = Some(view);
+        cx.notify();
     }
 
     /// What the bar's buttons depend on, as of the last draw (tests).
@@ -261,7 +270,12 @@ impl CommandBar {
         let wide = groups.map(|group| group.into_any_element().layout_as_root(all, window, cx).width);
         // Padding at both ends, leading divider, and a minimum open gap between left tools and right views.
         let own = window.rem_size() * (TOP_PAD + 0.5);
-        f32::from(wide[0] + wide[1] + own)
+        let center = if self.center.is_some() {
+            f32::from(crate::components::quick_search::INLINE_WIDTH) + 32.
+        } else {
+            0.
+        };
+        f32::from(wide[0] + wide[1] + own) + center
     }
 
     /// What the measurements depend on: the buttons there are and their words, the text size, the display's scale and the
@@ -294,7 +308,7 @@ impl CommandBar {
             f.can_view(),
         )
             .hash(&mut hasher);
-        (self.basket, self.drawer.read(cx).size_words()).hash(&mut hasher);
+        (self.basket, self.drawer.read(cx).size_words(), self.center.is_some()).hash(&mut hasher);
         hasher.finish()
     }
 
@@ -780,6 +794,7 @@ impl Render for CommandBar {
             .items_center()
             .child(right);
 
+        let center = self.center.clone();
         row_start()
             .id("top-command-bar")
             .role(Role::Toolbar)
@@ -793,7 +808,20 @@ impl Render for CommandBar {
             .px(space(1.))
             .when(bar_w <= 0., Styled::invisible)
             .child(left_cluster)
-            // Open spacer between left tools and right view controls so dragging/double-clicking moves/maximizes.
+            .when_some(center, |bar, view| {
+                bar.child(
+                    div()
+                        .id("top-bar-center")
+                        .occlude()
+                        .flex_shrink(1.)
+                        .min_w_0()
+                        .ms(2.)
+                        .flex()
+                        .items_center()
+                        .child(view),
+                )
+            })
+            // Open drag spacer between left tools + Find field and right view controls.
             .child(div().flex_1().min_w(space(2.)))
             .child(right_cluster)
             .child(width_probe(&self.measured, Width::Bar, id))

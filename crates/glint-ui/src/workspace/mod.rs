@@ -32,6 +32,7 @@ use crate::components::menus::MenuHost;
 use crate::components::pane_bars::PaneBars;
 use crate::components::pane_head::PaneHead;
 use crate::components::preview::{self, PreviewPane};
+use crate::components::quick_search::{QuickSearch, QuickSearchEvent};
 use crate::components::readme::{self, ReadmeCard};
 use crate::components::shown::{Shown, shown_in};
 use crate::components::sidebar::Sidebar;
@@ -232,6 +233,34 @@ impl Workspace {
         let hop = cx.new(|cx| HopOverlay::new(window, cx));
         let first = Self::build_pane(0, window, cx);
         let command_bar = cx.new(|cx| CommandBar::new(window, cx));
+        if cx.try_global::<core_bridge::Core>().is_some() {
+            let top_find = cx.new(|cx| QuickSearch::try_new_inline(window, cx).expect("core checked"));
+            command_bar.update(cx, |bar, cx| bar.set_center(top_find.clone().into(), cx));
+            subscriptions.push(
+                cx.subscribe_in(
+                    &top_find,
+                    window,
+                    |this, _, event: &QuickSearchEvent, window, cx| match event {
+                        QuickSearchEvent::Hide => Self::focus_files(this, window, cx),
+                        QuickSearchEvent::Reveal { path, dir } => {
+                            let target = if *dir {
+                                explorer::LaunchTarget {
+                                    path: glint_model::location::Location::from_path(path.clone()),
+                                    select: None,
+                                }
+                            } else {
+                                explorer::LaunchTarget {
+                                    path: glint_model::location::Location::from_path(path.clone()).parent(),
+                                    select: Some(path.clone()),
+                                }
+                            };
+                            explorer::explorer(cx).update(cx, |explorer, cx| explorer.open_requested(&[target], cx));
+                            Self::focus_files(this, window, cx);
+                        }
+                    },
+                ),
+            );
+        }
         subscriptions.push(cx.subscribe_in(&command_bar, window, |_, _, event, window, cx| {
             Self::on_command_bar_event(event, window, cx);
         }));

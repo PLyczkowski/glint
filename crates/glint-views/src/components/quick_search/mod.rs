@@ -24,6 +24,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
+mod inline;
 pub mod search;
 pub mod source;
 mod window;
@@ -31,6 +32,7 @@ mod window;
 #[cfg(test)]
 mod tests;
 
+pub use inline::INLINE_WIDTH;
 pub use source::{CoreSource, Found, Options, Source};
 pub use window::{close, init, is_quick_window, is_shown, toggle, warm};
 
@@ -176,6 +178,10 @@ pub struct QuickSearch {
     drag: Option<Drag>,
     /// The window has been the active one since it was last shown: losing that puts it away.
     was_active: bool,
+    /// Embedded as a compact search field inside the main window's top bar rather than a standalone window.
+    inline: bool,
+    /// Whether the inline results dropdown is currently open.
+    inline_open: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -225,6 +231,8 @@ impl QuickSearch {
             scroll: UniformListScrollHandle::new(),
             drag: None,
             was_active: false,
+            inline: false,
+            inline_open: false,
             _subscriptions: subscriptions,
         };
         view.refresh_recent(cx);
@@ -277,15 +285,23 @@ impl QuickSearch {
         }
     }
 
-    /// Asks for the window to be put away.
+    /// Asks for the window to be put away (or closes the inline dropdown).
     fn hide(&mut self, cx: &mut Context<Self>) {
+        if self.inline {
+            self.hide_inline(cx);
+            return;
+        }
         self.was_active = false;
         cx.emit(QuickSearchEvent::Hide);
     }
 
-    /// Shows `path` in Glint and puts the window away.
+    /// Shows `path` in Glint and puts the window away (or closes the inline dropdown).
     fn reveal(&mut self, path: PathBuf, dir: bool, cx: &mut Context<Self>) {
         self.was_active = false;
+        if self.inline {
+            self.inline_open = false;
+            cx.notify();
+        }
         cx.emit(QuickSearchEvent::Reveal { path, dir });
     }
 
@@ -999,6 +1015,9 @@ impl QuickSearch {
 
 impl Render for QuickSearch {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.inline {
+            return self.render_inline(cx);
+        }
         let t = theme::tokens(cx).clone();
         let typed = !self.query.trim().is_empty();
         let count = self.shown_entries().len();
@@ -1031,5 +1050,6 @@ impl Render for QuickSearch {
             .children(plain)
             .child(results)
             .child(footer)
+            .into_any_element()
     }
 }
