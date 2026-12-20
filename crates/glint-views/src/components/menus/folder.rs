@@ -20,6 +20,7 @@ use glint_model::grid::{TILE_SIZES, TileSize};
 use glint_model::groups::{GROUP_BYS, GroupBy};
 use glint_model::location::Location;
 use glint_model::paths::is_folder_path;
+use glint_model::sidebar::SidebarPart;
 use glint_model::store::ViewMode;
 use std::path::{Path, PathBuf};
 
@@ -93,6 +94,8 @@ pub struct FolderCtx {
     pub files_on_clipboard: bool,
     /// Current clipboard contents, for contextual Paste wording (e.g. "Paste picture", "Paste 3 files").
     pub clip: glint_model::aware::Clip,
+    /// What of the sidebar the menu was opened on, when it can be hidden there.
+    pub part: Option<SidebarPart>,
 }
 
 /// "Undo", saying what it takes back.
@@ -243,6 +246,11 @@ fn name_pin_row(pinned: bool, current: bool, place: &Location) -> Option<Node> {
     })
 }
 
+/// Takes a place Glint put in the sidebar out of it, from the place's own menu there.
+fn hide_row(part: Option<SidebarPart>) -> Option<Node> {
+    part.map(|part| Entry::task(t!("Hide from sidebar"), IconName::EyeOff, Task::HideInSidebar(part)).node())
+}
+
 fn copy_path_entry(folder: &str) -> Entry {
     Entry::task(
         t!("Copy path"),
@@ -280,6 +288,7 @@ fn recycle_bin_menu(place: &Location, current: bool, c: &FolderCtx, view: Option
     let m: Vec<Option<Node>> = vec![
         when(!current, || Node::Item(open_entry(place))),
         when(!current, || Node::Item(open_in_new_tab_entry(place))),
+        hide_row(c.part),
         view.and_then(|v| v.restore_shown.as_ref()).map(|(label, paths)| {
             Entry::ask(
                 label.clone(),
@@ -377,6 +386,7 @@ impl Facts<'_> {
             when(!current, || Node::Item(open_entry(place))),
             when(!current, || Node::Item(open_in_new_tab_entry(place))),
             name_pin_row(pinned, current, place),
+            hide_row(c.part),
             connection_row(c, t!("Edit the connection…"), IconName::PlugZap, |id| {
                 MenuEvent::EditConnection { id }
             }),

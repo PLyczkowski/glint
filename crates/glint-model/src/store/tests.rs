@@ -3,6 +3,7 @@ use crate::custom::CustomCommand;
 use crate::entries::SortKey;
 use crate::grid::TileSize;
 use crate::groups::GroupBy;
+use crate::paths::KnownId;
 use std::ffi::OsString;
 use std::os::windows::ffi::OsStringExt;
 use std::path::PathBuf;
@@ -119,6 +120,18 @@ fn the_persons_commands_are_kept_and_a_damaged_one_costs_only_itself() {
 }
 
 #[test]
+fn what_is_hidden_from_the_sidebar_is_kept_and_stays_out_of_the_file_while_nothing_is() {
+    use crate::sidebar::SidebarPart;
+    let mut state = AppState::default();
+    assert!(!persisted_json(&state).unwrap().contains("sidebarHidden"));
+    SidebarPart::Known(KnownId::Music).set_hidden(&mut state.settings.sidebar_hidden, true);
+    SidebarPart::Labels.set_hidden(&mut state.settings.sidebar_hidden, true);
+    let json = persisted_json(&state).unwrap();
+    assert!(json.contains(r#""sidebarHidden":["music","labels"]"#), "{json}");
+    assert_eq!(load_persisted(&json), state);
+}
+
+#[test]
 fn pictures_on_folders_stay_out_of_the_file_until_they_are_switched_off() {
     let mut state = AppState::default();
     assert!(state.settings.grid.folder_pictures);
@@ -130,6 +143,7 @@ fn pictures_on_folders_stay_out_of_the_file_until_they_are_switched_off() {
 }
 
 #[test]
+<<<<<<< HEAD
 fn fast_moves_stay_out_of_the_file_until_they_are_switched_off() {
     let mut state = AppState::default();
     assert!(state.settings.transfers.fast);
@@ -158,6 +172,8 @@ fn what_text_is_written_in_is_kept_once_it_was_chosen() {
 }
 
 #[test]
+=======
+>>>>>>> 951b4a9f (feat(sidebar): hide the places and sections you don't use (#23))
 fn notices_and_recent_tags_are_saved_and_loaded() {
     let mut state = AppState::default();
     assert!(state.first_notice("offer-instant-search", "1"));

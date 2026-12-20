@@ -49,6 +49,7 @@ pub mod po;
 #[cfg(test)]
 mod proptests;
 pub mod rank;
+pub mod sidebar;
 pub mod store;
 pub mod text;
 pub mod theme;

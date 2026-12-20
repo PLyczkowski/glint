@@ -297,10 +297,10 @@ fn add_a_label_adds_one_is_off_at_32_and_back_to_the_seven_colors_resets(cx: &mu
     frame(&mut visual);
     assert_eq!(disabled(&mut visual, "settings-button-label-add"), Some(true));
     assert!(testing::has_id(&mut visual, "settings-label-full"));
+    // The notice of the label added floats over the page, and may lie over the button.
+    visual.update(WindowExt::clear_notifications);
+    testing::settle_notifications(&mut visual);
     reveal(&mut visual, &view, "settings-button-label-defaults");
-    // Move the reset button well clear of the Undo notice spawned by adding a label above.
-    visual.update(|_, cx| view.read(cx).scroll_by(px(200.)));
-    visual.run_until_parked();
     click(&mut visual, "settings-button-label-defaults");
     assert_eq!(labels_now(&mut visual), default_labels());
     assert!(!testing::has_id(&mut visual, "settings-label-full"));
