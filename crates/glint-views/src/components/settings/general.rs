@@ -13,9 +13,7 @@ use crate::platform::pickers;
 use crate::{core_bridge, state, t, theme};
 use glint_model::grid::TILE_SIZES;
 use glint_model::grid::TileSize;
-use glint_model::store::{
-    Accent, Backdrop, FontSize, OrderedMap, RowSpacing, Settings, StartFolder, TextRendering, Theme,
-};
+use glint_model::store::{Accent, Backdrop, OrderedMap, RowSpacing, Settings, StartFolder, Theme};
 
 /// The presets of "Text search skips": a name, an icon and the patterns it adds (`PRESETS`).
 struct Preset {
@@ -215,6 +213,7 @@ impl SettingsView {
         let s = state::settings(cx).clone();
         Some(match slot {
             "appearance" => Self::appearance(&s, t, cx),
+            "text" => self.text.clone().into_any_element(),
             "files" => self.files(&s, t, cx),
             "context-menu" => self.custom_menu.clone().into_any_element(),
             "labels" => labels::panels(cx).0.into_any_element(),
@@ -285,33 +284,6 @@ impl SettingsView {
                 cx,
             ),
             Self::choice(
-                named("font-size", t!("Text size"), None),
-                &s.font_size,
-                vec![
-                    (FontSize::Small, t!("Small")),
-                    (FontSize::Medium, t!("Medium")),
-                    (FontSize::Large, t!("Large")),
-                ],
-                |s, v| s.font_size = v,
-                t,
-                cx,
-            ),
-            Self::choice(
-                named(
-                    "text-rendering",
-                    t!("Text rendering"),
-                    Some(t!("Crisp snaps letters to whole pixels for sharper small text")),
-                ),
-                &s.text_rendering,
-                vec![
-                    (TextRendering::Smooth, t!("Smooth")),
-                    (TextRendering::Crisp, t!("Crisp")),
-                ],
-                |s, v| s.text_rendering = v,
-                t,
-                cx,
-            ),
-            Self::choice(
                 named(
                     "row-spacing",
                     t!("List row spacing"),
@@ -327,14 +299,6 @@ impl SettingsView {
                 |s, v| s.row_spacing = v,
                 t,
                 cx,
-            ),
-            Self::flag(
-                "line-numbers",
-                t!("Line numbers in preview"),
-                None,
-                s.text_search.show_line_numbers,
-                |s, v| s.text_search.show_line_numbers = v,
-                t,
             ),
             Self::flag(
                 "show-folder-header",

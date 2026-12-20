@@ -119,6 +119,23 @@ fn the_persons_commands_are_kept_and_a_damaged_one_costs_only_itself() {
 }
 
 #[test]
+fn what_text_is_written_in_is_kept_once_it_was_chosen() {
+    let mut state = AppState::default();
+    let json = persisted_json(&state).unwrap();
+    assert!(!json.contains("textWeight") && !json.contains(r#""font""#) && !json.contains("codeFont"));
+    let s = &mut state.settings;
+    (s.font_size, s.text_weight) = (FontSize::ExtraLarge, TextWeight::Semibold);
+    (s.font, s.code_font) = ("Georgia".into(), "Consolas".into());
+    let json = persisted_json(&state).unwrap();
+    let text = r#""fontSize":"extralarge","textWeight":"semibold","font":"Georgia","codeFont":"Consolas","#;
+    assert!(json.contains(text), "{json}");
+    assert_eq!(load_persisted(&json), state);
+    // Each weight is heavier than the one before it, and none is more than bold.
+    let weights = [TextWeight::Regular, TextWeight::Semibold, TextWeight::Bold].map(TextWeight::raise);
+    assert!(weights[0] == 0 && weights.is_sorted() && 400 + weights[2] <= 700);
+}
+
+#[test]
 fn notices_and_recent_tags_are_saved_and_loaded() {
     let mut state = AppState::default();
     assert!(state.first_notice("offer-instant-search", "1"));

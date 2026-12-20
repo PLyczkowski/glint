@@ -214,3 +214,54 @@ fn dark_theme_applies_slate_palette_and_disables_aurora(cx: &mut gpui_kit::TestA
         );
     });
 }
+
+/// The headless platform has a stand-in for fonts, every one of which is there and the same. So this starts the real one,
+/// once in this binary, with no window.
+#[test]
+fn text_is_written_in_the_families_and_the_weight_chosen() {
+    use gpui_kit::{Font, FontWeight, font};
+    let _guard = crate::testing::lock();
+    let ran = std::rc::Rc::new(std::cell::Cell::new(false));
+    let over = ran.clone();
+    gpui_kit::application().run(move |cx| {
+        gpui_kit::init(cx);
+        let show = |font: &str, code_font: &str, text_weight, cx: &mut App| {
+            let looks = Looks {
+                font: font.to_owned().into(),
+                code_font: code_font.to_owned().into(),
+                text_weight,
+                backdrop: Backdrop::Solid,
+                ..Looks::from(&Settings::default())
+            };
+            set_looks(cx, looks);
+            apply(cx);
+            text_look(cx)
+        };
+        let regular = show("", "", TextWeight::Regular, cx);
+        let own = own_families(cx);
+        assert_eq!((ui_font(cx), mono_font(cx)), (own.text.clone(), own.code.clone()));
+        assert_ne!(show("Arial", "Courier New", TextWeight::Regular, cx), regular);
+        assert_eq!((ui_font(cx), mono_font(cx)), ("Arial".into(), "Courier New".into()));
+        show("No font of this name", "", TextWeight::Regular, cx);
+        assert_eq!(ui_font(cx), own.text, "one that isn't installed");
+
+        // Every font is as much heavier as was chosen, whatever it is asked for as, and at most bold.
+        let of = |weight, cx: &App| {
+            let arial = Font {
+                weight,
+                ..font("Arial")
+            };
+            cx.text_system().resolve_font(&arial)
+        };
+        let (plain, bold) = (of(FontWeight::NORMAL, cx), of(FontWeight::BOLD, cx));
+        assert_ne!(plain, bold);
+        let heavier = show("", "", TextWeight::Bold, cx);
+        assert_ne!(heavier, regular, "what was measured is measured again");
+        assert_eq!([of(FontWeight::NORMAL, cx), of(FontWeight::BOLD, cx)], [bold; 2]);
+        show("", "", TextWeight::Regular, cx);
+        assert_eq!(of(FontWeight::NORMAL, cx), plain);
+        over.set(true);
+        cx.quit();
+    });
+    assert!(ran.get(), "the platform ran it");
+}

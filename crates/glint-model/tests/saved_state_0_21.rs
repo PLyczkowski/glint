@@ -15,8 +15,8 @@ use glint_model::store::{
     Accent, AppSettings, AppState, Backdrop, CleanupSettings, ColumnWidths, CompareSettings, FileOpSettings,
     FolderSettings, FolderView, FontSize, HistoryItem, MatchOptions, Mode, OrderedMap, PreviewSettings,
     RemoteConnection, SavedSearch, SearchOptions, Session, SessionPane, Settings, SidebarSettings, StartFolder,
-    StartupSettings, StripSettings, TabScroll, TextSearchSettings, Theme, ViewMode, Workspace, parse_persisted,
-    persisted_json,
+    StartupSettings, StripSettings, TabScroll, TextRendering, TextSearchSettings, TextWeight, Theme, ViewMode,
+    Workspace, parse_persisted, persisted_json,
 };
 use glint_model::{Location, Place};
 use serde::{Deserialize, Serialize};
@@ -121,6 +121,10 @@ fn expected() -> AppState {
             accent: Accent::Windows,
             font_size: FontSize::Large,
             // Newer than the file.
+            text_weight: TextWeight::default(),
+            font: String::new(),
+            code_font: String::new(),
+            text_rendering: TextRendering::default(),
             row_spacing: glint_model::store::RowSpacing::Compact,
             max_results: Some(2500),
             editor_path: PathBuf::from(r"C:\Program Files\Notepad++\notepad++.exe"),
@@ -227,6 +231,7 @@ fn expected() -> AppState {
                 // Newer than the file.
                 folder_animations: false,
                 escape_minimizes: false,
+                folder_peek: false,
                 follow_xyplorer: true,
             },
         },
