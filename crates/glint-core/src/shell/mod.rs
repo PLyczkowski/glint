@@ -12,6 +12,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 mod clipboard;
+mod copy_small;
 mod error;
 mod file_op;
 mod imp;
