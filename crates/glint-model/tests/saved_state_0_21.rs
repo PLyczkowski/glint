@@ -13,10 +13,10 @@ use glint_model::marks::Label;
 use glint_model::rank::Visit;
 use glint_model::store::{
     Accent, AppSettings, AppState, Backdrop, CleanupSettings, ColumnWidths, CompareSettings, FileOpSettings,
-    FolderSettings, FolderView, FontSize, GridSettings, HistoryItem, MatchOptions, Mode, OrderedMap, PreviewPlace,
-    PreviewSettings, QuickLookSettings, RemoteConnection, SavedSearch, SearchOptions, Session, SessionPane, Settings,
-    SidebarSettings, StartFolder, StartupSettings, StripSettings, TabScroll, TextRendering, TextSearchSettings,
-    TextWeight, Theme, TransferSettings, ViewMode, Workspace, parse_persisted, persisted_json,
+    FolderSettings, FolderView, FontSize, GridSettings, HistoryItem, InterfaceSize, MatchOptions, Mode, OrderedMap,
+    PreviewPlace, PreviewSettings, QuickLookSettings, RemoteConnection, SavedSearch, SearchOptions, Session,
+    SessionPane, Settings, SidebarSettings, StartFolder, StartupSettings, StripSettings, TabScroll, TextRendering,
+    TextSearchSettings, TextWeight, Theme, TransferSettings, ViewMode, Workspace, parse_persisted, persisted_json,
 };
 use glint_model::{Location, Place};
 use serde::{Deserialize, Serialize};
@@ -124,6 +124,7 @@ fn expected() -> AppState {
             text_weight: TextWeight::default(),
             font: String::new(),
             code_font: String::new(),
+            interface_size: InterfaceSize::default(),
             text_rendering: TextRendering::default(),
             row_spacing: glint_model::store::RowSpacing::Compact,
             max_results: Some(2500),

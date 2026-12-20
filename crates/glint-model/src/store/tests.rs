@@ -132,6 +132,7 @@ fn what_is_hidden_from_the_sidebar_is_kept_and_stays_out_of_the_file_while_nothi
 }
 
 #[test]
+<<<<<<< HEAD
 fn a_pinned_place_takes_the_place_of_another_and_both_stay_pinned() {
     let [a, b, c] = ["C:\\a", "C:\\b", "C:\\c"].map(Location::from_path);
     let mut state = AppState {
@@ -212,8 +213,24 @@ fn what_text_is_written_in_is_kept_once_it_was_chosen() {
 }
 
 #[test]
-=======
->>>>>>> 951b4a9f (feat(sidebar): hide the places and sections you don't use (#23))
+fn the_interfaces_size_is_kept_within_its_bounds_and_stays_out_of_the_file_at_100() {
+    let mut state = AppState::default();
+    assert!(!persisted_json(&state).unwrap().contains("interfaceSize"));
+    state.settings.interface_size = InterfaceSize::from(150);
+    let json = persisted_json(&state).unwrap();
+    assert!(json.contains(r#""fontSize":"medium","interfaceSize":150,"#), "{json}");
+    assert_eq!(load_persisted(&json), state);
+    // A number no one can choose is the nearest one, and what is no size leaves the default.
+    for (written, percent) in [("40", 100), ("130", 130), ("900", 200), ("-5", 100), ("\"200\"", 100)] {
+        let edited = format!(r#"{{"state":{{"settings":{{"interfaceSize":{written}}}}},"version":0}}"#);
+        let size = load_persisted(&edited).settings.interface_size;
+        assert_eq!(size.percent(), percent, "{written}");
+    }
+    let offered = InterfaceSize::OFFERED.map(InterfaceSize::times);
+    assert_eq!(offered, [1., 1.25, 1.5, 1.75, 2.]);
+}
+
+#[test]
 fn notices_and_recent_tags_are_saved_and_loaded() {
     let mut state = AppState::default();
     assert!(state.first_notice("offer-instant-search", "1"));

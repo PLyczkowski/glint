@@ -109,6 +109,47 @@ pub enum RowSpacing {
     Spacious,
 }
 
+/// How large the interface is drawn, in percent of what the scale set in Windows asks for: 100, the default, to 200. A
+/// number outside these, which only an edited file has, is the nearest of them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "u16", into = "u16")]
+pub struct InterfaceSize(u16);
+
+impl InterfaceSize {
+    /// The sizes Settings offers.
+    pub const OFFERED: [Self; 5] = [Self(100), Self(125), Self(150), Self(175), Self(200)];
+
+    /// The size in percent.
+    #[must_use]
+    pub const fn percent(self) -> u16 {
+        self.0
+    }
+
+    /// How many times as large as Windows asks for: 1.25 for 125 percent.
+    #[must_use]
+    pub fn times(self) -> f32 {
+        f32::from(self.0) / 100.
+    }
+}
+
+impl Default for InterfaceSize {
+    fn default() -> Self {
+        Self(100)
+    }
+}
+
+impl From<u16> for InterfaceSize {
+    fn from(percent: u16) -> Self {
+        Self(percent.clamp(100, 200))
+    }
+}
+
+impl From<InterfaceSize> for u16 {
+    fn from(size: InterfaceSize) -> Self {
+        size.0
+    }
+}
+
 /// Where Glint opens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -216,6 +257,8 @@ pub struct Settings {
     pub font: String,
     /// The font family of code, paths and other text whose characters are all as wide. Empty for Glint's own.
     pub code_font: String,
+    /// How large the interface is drawn, text included, 100 percent by default.
+    pub interface_size: InterfaceSize,
     /// How text glyphs are rendered (`Smooth` by default). Not written while default.
     pub text_rendering: TextRendering,
     /// Vertical spacing between rows in the file list, `Compact` by default. Not written while default.
@@ -571,6 +614,7 @@ impl Default for Settings {
             text_weight: TextWeight::default(),
             font: String::new(),
             code_font: String::new(),
+            interface_size: InterfaceSize::default(),
             text_rendering: TextRendering::default(),
             row_spacing: RowSpacing::default(),
             max_results: Some(10000),
@@ -699,6 +743,7 @@ impl Serialize for Settings {
             is_chosen(&self.text_weight),
             is_chosen(&self.font),
             is_chosen(&self.code_font),
+            is_chosen(&self.interface_size),
             is_chosen(&self.cleanup),
             is_chosen(&self.preview_place),
             is_chosen(&self.preview_height),
@@ -732,6 +777,7 @@ impl Serialize for Settings {
         write_chosen(&mut out, "textWeight", &self.text_weight)?;
         write_chosen(&mut out, "font", &self.font)?;
         write_chosen(&mut out, "codeFont", &self.code_font)?;
+        write_chosen(&mut out, "interfaceSize", &self.interface_size)?;
         out.serialize_field("showLineNumbers", &self.text_search.show_line_numbers)?;
         out.serialize_field("maxResults", &self.max_results)?;
         out.serialize_field("editorPath", &PathOut(&self.editor_path))?;
@@ -866,6 +912,7 @@ lenient_deserialize!(Settings {
     "textWeight" => text_weight,
     "font" => font,
     "codeFont" => code_font,
+    "interfaceSize" => interface_size,
     "showLineNumbers" => text_search.show_line_numbers,
     "maxResults" => max_results,
     "editorPath" => editor_path with path_json::deserialize,

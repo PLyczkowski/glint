@@ -34,9 +34,9 @@ pub use session::{
 };
 pub use settings::{
     Accent, AppSettings, Backdrop, CleanupSettings, Column, ColumnWidths, CompareSettings, FileOpSettings,
-    FolderSettings, FontSize, GridSettings, PreviewPlace, PreviewSettings, QuickLookSettings, RowSpacing, Settings,
-    SidebarSettings, StartFolder, StartupSettings, StripSettings, TextRendering, TextSearchSettings, TextWeight, Theme,
-    TransferSettings,
+    FolderSettings, FontSize, GridSettings, InterfaceSize, PreviewPlace, PreviewSettings, QuickLookSettings,
+    RowSpacing, Settings, SidebarSettings, StartFolder, StartupSettings, StripSettings, TextRendering,
+    TextSearchSettings, TextWeight, Theme, TransferSettings,
 };
 
 /// The saved wrapper's version, always 0. A file of another version is not read.

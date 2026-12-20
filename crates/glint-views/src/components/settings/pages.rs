@@ -247,6 +247,11 @@ pub const SEARCH: &[Entry] = &[
     ),
     entry(
         Page::Appearance,
+        glint_model::english!("Interface size"),
+        "bigger larger icons buttons zoom scale dpi 4k 5k monitor",
+    ),
+    entry(
+        Page::Appearance,
         glint_model::english!("Text weight"),
         "font bold boldness semibold heavy thick",
     ),
