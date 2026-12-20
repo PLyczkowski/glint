@@ -29,4 +29,5 @@ __pycache__/
 # Local scratch files, temporary worktrees, and per-machine agent notes
 .tmp/
 AGENTS.local.md
+.upstream-sync.md
 .claude/settings.local.json

@@ -30,9 +30,11 @@ Put temporary worktrees, scratch files, and disposable test output under `.tmp/`
 
 ## Fork workflow (downstream sync only)
 
-- `origin` is `PLyczkowski/glint` (this fork); `upstream` is `shadijhade/glint` (the original project).
+- `origin` is `PLyczkowski/slate-files` (this fork, branded as **Slate Files**); `upstream` is `shadijhade/glint` (the original project).
 - Sync **downstream only**: pull updates from `upstream/master` into `master` and push to `origin/master`. Do not open PRs against `upstream` unless explicitly asked.
+- Track upstream reviews in the local-only (gitignored) `.upstream-sync.md` file at the repository root: check it first when looking for new upstream commits so already-decided commits are not re-evaluated, and update it with newly pulled, skipped, or deferred commits.
 - Keep fork-specific additions self-contained (prefer separate files over editing upstream-owned files) so downstream merges stay conflict-free.
+- Do not mention unrelated third-party file manager names anywhere in the codebase, UI text, settings, documentation, or commit messages (crediting Glint as the upstream fork source is fine).
 
 ## Verification
 
