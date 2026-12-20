@@ -391,6 +391,8 @@ impl FileList {
         let flat = !t.aurora;
         let row_radius = if flat { px(3.) } else { theme::size::RADIUS_ROW };
         let inner_px = if flat { px(9.) } else { px(5.) };
+        let end_px = inner_px + px(12.);
+        let rtl = i18n::is_rtl();
         let active_selected = selected && !frame.inactive;
         let row_text_color = if flat && active_selected {
             t.primary_foreground
@@ -402,12 +404,13 @@ impl FileList {
             .relative()
             .size_full()
             .min_w_0()
-            .px(inner_px)
+            .pl(if rtl { end_px } else { inner_px })
+            .pr(if rtl { inner_px } else { end_px })
             .gap(space(3.))
             .rounded(row_radius)
             .border_1()
             .border_color(hsla(0., 0., 0., 0.))
-            .text_size(theme::size::SM)
+            .text_size(if flat { theme::size::XS } else { theme::size::SM })
             .text_color(row_text_color)
             .when(!flat && row.fill == Fill::Easing, |fill| {
                 fill.child(super::calm::easing_fill(

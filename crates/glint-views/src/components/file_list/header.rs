@@ -183,6 +183,7 @@ impl FileList {
                 }
             }
         }
+        let rtl = i18n::is_rtl();
         row_start()
             .id("file-list-header")
             .role(Role::Row)
@@ -192,7 +193,8 @@ impl FileList {
             .h(rems(2.))
             .flex_none()
             .gap(space(3.))
-            .px(space(3.))
+            .pl(if rtl { px(24.) } else { px(12.) })
+            .pr(if rtl { px(12.) } else { px(24.) })
             .border_b_1()
             .border_color(t.border)
             .text_size(theme::size::XS)
