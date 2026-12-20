@@ -13,7 +13,9 @@ use crate::platform::pickers;
 use crate::{core_bridge, state, t, theme};
 use glint_model::grid::TILE_SIZES;
 use glint_model::grid::TileSize;
-use glint_model::store::{Accent, Backdrop, FontSize, OrderedMap, RowSpacing, Settings, StartFolder, Theme};
+use glint_model::store::{
+    Accent, Backdrop, FontSize, OrderedMap, RowSpacing, Settings, StartFolder, TextRendering, Theme,
+};
 
 /// The presets of "Text search skips": a name, an icon and the patterns it adds (`PRESETS`).
 struct Preset {
@@ -239,10 +241,6 @@ impl SettingsView {
 
     fn appearance(s: &Settings, t: &theme::Tokens, cx: &mut Context<Self>) -> AnyElement {
         let mica_missing = s.backdrop == Backdrop::Mica && !theme::backdrop_on(cx);
-        let mut scheme_options: Vec<(Option<String>, SharedString)> = vec![(None, t!("Default"))];
-        for (id, name) in theme::available_schemes(cx) {
-            scheme_options.push((Some(id), SharedString::from(name)));
-        }
         let rows = vec![
             Self::choice(
                 named("theme", t!("Theme"), None),
@@ -253,20 +251,6 @@ impl SettingsView {
                     (Theme::System, t!("System")),
                 ],
                 |s, v| s.theme = v,
-                t,
-                cx,
-            ),
-            Self::choice(
-                named(
-                    "color-scheme",
-                    t!("Color scheme"),
-                    Some(t!(
-                        "Built-in palettes or custom JSON themes placed in Slate's themes folder"
-                    )),
-                ),
-                &s.color_scheme,
-                scheme_options,
-                |s, v| s.color_scheme = v,
                 t,
                 cx,
             ),
@@ -309,6 +293,21 @@ impl SettingsView {
                     (FontSize::Large, t!("Large")),
                 ],
                 |s, v| s.font_size = v,
+                t,
+                cx,
+            ),
+            Self::choice(
+                named(
+                    "text-rendering",
+                    t!("Text rendering"),
+                    Some(t!("Crisp snaps letters to whole pixels for sharper small text")),
+                ),
+                &s.text_rendering,
+                vec![
+                    (TextRendering::Smooth, t!("Smooth")),
+                    (TextRendering::Crisp, t!("Crisp")),
+                ],
+                |s, v| s.text_rendering = v,
                 t,
                 cx,
             ),

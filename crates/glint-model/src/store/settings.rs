@@ -55,6 +55,17 @@ pub enum FontSize {
     Large,
 }
 
+/// How text glyphs are rasterized on screen.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TextRendering {
+    /// Default smooth subpixel positioning.
+    #[default]
+    Smooth,
+    /// Classic pixel-snapped hinting for sharper small UI text.
+    Crisp,
+}
+
 /// Vertical spacing between rows in the file list.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -171,6 +182,8 @@ pub struct Settings {
     pub accent: Accent,
     /// The text size, `Medium` by default.
     pub font_size: FontSize,
+    /// How text glyphs are rendered (`Smooth` by default). Not written while default.
+    pub text_rendering: TextRendering,
     /// Vertical spacing between rows in the file list, `Compact` by default. Not written while default.
     pub row_spacing: RowSpacing,
     /// The most matching lines a text search returns, 10 000 by default. `None` means no limit.
@@ -468,11 +481,12 @@ impl Default for Settings {
     fn default() -> Self {
         let strings = |items: &[&str]| items.iter().map(|s| (*s).to_string()).collect::<Vec<String>>();
         Settings {
-            theme: Theme::System,
+            theme: Theme::Dark,
             color_scheme: None,
             backdrop: Backdrop::Mica,
             accent: Accent::Glint,
             font_size: FontSize::Medium,
+            text_rendering: TextRendering::default(),
             row_spacing: RowSpacing::default(),
             max_results: Some(10000),
             editor_path: PathBuf::new(),
@@ -577,6 +591,7 @@ impl Serialize for Settings {
                 + usize::from(self.color_scheme.is_some())
                 + usize::from(!self.new_tab_folder.as_os_str().is_empty())
                 + usize::from(self.row_spacing != RowSpacing::default())
+                + usize::from(self.text_rendering != TextRendering::default())
                 + usize::from(self.app.folder_animations)
                 + usize::from(self.app.escape_minimizes)
                 + usize::from(self.app.folder_peek)
@@ -660,6 +675,9 @@ impl Serialize for Settings {
         }
         if self.row_spacing != RowSpacing::default() {
             out.serialize_field("rowSpacing", &self.row_spacing)?;
+        }
+        if self.text_rendering != TextRendering::default() {
+            out.serialize_field("textRendering", &self.text_rendering)?;
         }
         if self.app.folder_animations {
             out.serialize_field("folderAnimations", &self.app.folder_animations)?;
@@ -768,6 +786,7 @@ lenient_deserialize!(Settings {
     "colorScheme" => color_scheme,
     "newTabFolder" => new_tab_folder with path_json::deserialize,
     "rowSpacing" => row_spacing,
+    "textRendering" => text_rendering,
     "folderAnimations" => app.folder_animations,
     "escapeMinimizes" => app.escape_minimizes,
     "folderPeek" => app.folder_peek,

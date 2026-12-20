@@ -198,12 +198,7 @@ pub const SEARCH: &[Entry] = &[
     entry(
         Page::Appearance,
         glint_model::english!("Theme"),
-        "dark mode light mode colors night",
-    ),
-    entry(
-        Page::Appearance,
-        glint_model::english!("Color scheme"),
-        "theme preset palette slate custom json colors",
+        "dark mode light mode colors night slate",
     ),
     entry(
         Page::Appearance,
@@ -213,12 +208,17 @@ pub const SEARCH: &[Entry] = &[
     entry(
         Page::Appearance,
         glint_model::english!("Accent color"),
-        "pink highlight colour windows color",
+        "highlight colour windows color cyan blue",
     ),
     entry(
         Page::Appearance,
         glint_model::english!("Text size"),
         "font size bigger smaller zoom scale",
+    ),
+    entry(
+        Page::Appearance,
+        glint_model::english!("Text rendering"),
+        "font sharp crisp smooth subpixel hinting",
     ),
     entry(
         Page::Appearance,

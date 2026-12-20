@@ -716,7 +716,24 @@ impl DirectWriteState {
         components: &DirectWriteComponents,
         params: &RenderGlyphParams,
     ) -> Result<IDWriteGlyphRunAnalysis> {
-        let (rendering_mode, grid_fit_mode) = self.rendering_mode(params)?;
+        let (rendering_mode, measuring_mode, grid_fit_mode) = if params.crisp_hinting {
+            if params.subpixel_rendering {
+                (
+                    DWRITE_RENDERING_MODE1_GDI_CLASSIC,
+                    DWRITE_MEASURING_MODE_GDI_CLASSIC,
+                    DWRITE_GRID_FIT_MODE_ENABLED,
+                )
+            } else {
+                (
+                    DWRITE_RENDERING_MODE1_NATURAL,
+                    DWRITE_MEASURING_MODE_NATURAL,
+                    DWRITE_GRID_FIT_MODE_ENABLED,
+                )
+            }
+        } else {
+            let (rendering_mode, grid_fit_mode) = self.rendering_mode(params)?;
+            (rendering_mode, DWRITE_MEASURING_MODE_NATURAL, grid_fit_mode)
+        };
         let antialias_mode = if params.subpixel_rendering {
             DWRITE_TEXT_ANTIALIAS_MODE_CLEARTYPE
         } else {
@@ -727,7 +744,7 @@ impl DirectWriteState {
                 glyph_run,
                 None,
                 rendering_mode,
-                DWRITE_MEASURING_MODE_NATURAL,
+                measuring_mode,
                 grid_fit_mode,
                 antialias_mode,
                 origin.X,
@@ -922,6 +939,15 @@ impl DirectWriteState {
                     },
                     &mut bitmap_data,
                 )?;
+            }
+            if params.crisp_hinting {
+                // Counteract the shader's gamma=1.8 edge boost so 1 px stems stay razor-thin and clean on dark themes.
+                for alpha in &mut bitmap_data {
+                    if *alpha > 0 && *alpha < 255 {
+                        let a = f32::from(*alpha) / 255.0;
+                        *alpha = (a.powf(1.45) * 255.0).round() as u8;
+                    }
+                }
             }
 
             return Ok(bitmap_data);

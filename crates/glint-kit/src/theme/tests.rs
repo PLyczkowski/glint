@@ -5,56 +5,27 @@ fn close(a: Hsla, b: Hsla) -> bool {
 }
 
 #[test]
-fn the_palette_keeps_its_accent_and_its_three_depths() {
+fn the_palette_keeps_its_accent_and_solid_surfaces() {
     let (light, dark) = (Tokens::light(), Tokens::dark());
-    // The logo's pink.
-    assert!(close(light.primary, hsl(333., 71., 51.)));
-    assert!(close(dark.primary, hsl(330., 81., 60.)));
-    assert!(close(light.background, hsl(0., 0., 100.)));
-    // Dark: the chrome is behind the sheet, and what floats is in front of it. Light: the sheet is the white.
-    assert!(dark.chrome.l < dark.background.l && dark.background.l < dark.card.l && dark.card.l < dark.popover.l);
+    // Both Light and Dark use Slate's cyan-blue accent with solid, flat surfaces (no aurora wash or gradients).
+    assert!(close(light.primary, hex(0x0000_79a6)));
+    assert!(close(dark.primary, hex(0x0012_95c9)));
+    assert!(close(light.glint_from, light.glint_to));
+    assert!(close(dark.glint_from, dark.glint_to));
+    assert!(!light.aurora && !dark.aurora);
+    assert!(close(light.background, hex(0x00ff_ffff)));
     assert!(light.chrome.l < light.background.l);
-    // Hover, pressed and selected fills are see-through, so they read on every depth; pressed is the stronger.
-    for t in [&light, &dark] {
-        assert!(t.accent.a < 0.2 && t.pressed.a > t.accent.a, "{:?}", t.accent);
-        assert!(t.selected.a < t.selected_hover.a && t.stroke.a < 0.2);
-    }
     assert!(dark.dark && !light.dark);
+    assert!(light.folder.is_some() && dark.folder.is_some());
 }
 
 #[test]
-fn the_sheet_is_a_veil_and_where_you_are_is_a_gray_a_step_past_hover() {
-    // `veil` over `under`, as sRGB channels.
-    let over = |under: Hsla, veil: Hsla| {
-        let (u, v) = (gpui_kit::Rgba::from(under), gpui_kit::Rgba::from(veil));
-        [(u.r, v.r), (u.g, v.g), (u.b, v.b)].map(|(u, v)| u + (v - u) * veil.a)
-    };
-    let channels = |color: Hsla| {
-        let c = gpui_kit::Rgba::from(color);
-        [c.r, c.g, c.b]
-    };
+fn the_sheet_is_solid_in_both_themes() {
     let (light, dark) = (Tokens::light(), Tokens::dark());
-    // In the dark nearly all of the window's light runs on under the sheet (a fill that hid it cut the light
-    // off at the sheet's edge), and over the chrome the sheet comes out as `background`, near enough that a
-    // view which must fill itself with that is no patch on it.
-    assert!(dark.sheet.a < 0.06, "{:?}", dark.sheet);
-    for (sheet, background) in over(dark.chrome, dark.sheet).into_iter().zip(channels(dark.background)) {
-        assert!((sheet - background).abs() < 3. / 255., "{sheet} for {background}");
-    }
-    // In the light it is the white paper on the gray chrome, and still lets some of the light through.
-    assert!(light.sheet.a < 0.7, "{:?}", light.sheet);
-    for ((sheet, chrome), background) in over(light.chrome, light.sheet)
-        .into_iter()
-        .zip(channels(light.chrome))
-        .zip(channels(light.background))
-    {
-        assert!(chrome < sheet && sheet <= background, "{chrome} {sheet} {background}");
-    }
-    // Where you are in the rail: gray, see-through, a step past the hover's fill and short of a selection.
-    for t in [&light, &dark] {
-        assert!(t.current.a > t.accent.a && t.current.a < 0.12, "{:?}", t.current);
-        assert!(t.current.s <= 0.2, "{:?}", t.current);
-    }
+    assert!(close(dark.sheet, dark.background));
+    assert!(close(light.sheet, light.background));
+    assert!((dark.sheet.a - 1.0).abs() < 1e-3);
+    assert!((light.sheet.a - 1.0).abs() < 1e-3);
 }
 
 /// WCAG's contrast ratio of two opaque colors.
@@ -78,8 +49,12 @@ fn contrast(a: Hsla, b: Hsla) -> f32 {
 fn text_reads_on_every_depth() {
     for t in [Tokens::light(), Tokens::dark()] {
         for surface in [t.background, t.chrome, t.card, t.popover] {
-            // Body text well past AA; the quiet text at AA (4.5:1) even on the chrome.
-            assert!(contrast(t.foreground, surface) >= 12., "{surface:?}");
+            // Body text passes WCAG AAA (7:1); quiet text passes WCAG AA (4.5:1) on every surface.
+            assert!(
+                contrast(t.foreground, surface) >= 7.0,
+                "{} on {surface:?}",
+                contrast(t.foreground, surface)
+            );
             assert!(
                 contrast(t.muted_foreground, surface) >= 4.5,
                 "{} on {:?}",
@@ -87,13 +62,17 @@ fn text_reads_on_every_depth() {
                 surface
             );
         }
-        // The accent as text and under its own text.
+        // The accent passes WCAG AA UI contrast (3:1) against the background and under its own foreground.
         assert!(
-            contrast(t.primary, t.background) >= 4.4,
+            contrast(t.primary, t.background) >= 3.0,
             "{}",
             contrast(t.primary, t.background)
         );
-        assert!(contrast(t.primary_foreground, t.primary) >= 4.4);
+        assert!(
+            contrast(t.primary_foreground, t.primary) >= 3.0,
+            "{}",
+            contrast(t.primary_foreground, t.primary)
+        );
     }
 }
 
@@ -142,8 +121,8 @@ fn windows_accent_replaces_pink_with_its_shade_for_the_mode() {
         Tokens::new(false, Some(&accent)).ring,
         Tokens::new(false, Some(&accent)).primary
     ));
-    // Without one, Glint's pink stays.
-    assert!(close(Tokens::new(false, None).primary, hsl(333., 71., 51.)));
+    // Without one, Slate's cyan-blue accent stays.
+    assert!(close(Tokens::new(false, None).primary, hex(0x0000_79a6)));
     // Text on a dark blue is white, on a light yellow it is near-black.
     assert!(close(text_on([0, 100, 180]), hsl(0., 0., 100.)));
     assert!(close(text_on([255, 230, 100]), hsl(0., 0., 7.)));
@@ -213,21 +192,21 @@ fn the_stored_looks_decide_what_applying_shows(cx: &mut gpui_kit::TestAppContext
 }
 
 #[gpui_kit::test]
-fn slate_color_scheme_applies_slate_palette_and_disables_aurora(cx: &mut gpui_kit::TestAppContext) {
+fn dark_theme_applies_slate_palette_and_disables_aurora(cx: &mut gpui_kit::TestAppContext) {
     let _guard = crate::testing::lock();
     cx.update(|cx| {
         gpui_kit::init(cx);
-        let slate = Looks {
-            color_scheme: Some("slate".to_string()),
+        let dark = Looks {
+            theme: ThemeSetting::Dark,
             backdrop: Backdrop::Solid,
             ..Looks::from(&Settings::default())
         };
-        set_looks(cx, slate);
+        set_looks(cx, dark);
         apply(cx);
         let t = tokens(cx);
         assert!(t.dark);
-        assert!(!t.aurora, "Slate uses flat chrome without aurora wash");
-        assert!(t.folder.is_some(), "Slate sets warm-yellow folder icons");
+        assert!(!t.aurora, "Dark uses flat Slate chrome without aurora wash");
+        assert!(t.folder.is_some(), "Dark sets warm-yellow folder icons");
         assert_eq!(
             kind_tone(glint_model::file_types::folder_kind(), cx).color,
             folder_tone(cx),

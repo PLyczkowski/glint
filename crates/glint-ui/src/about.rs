@@ -430,9 +430,8 @@ impl Render for About {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.attach_updater(cx);
         let t = theme::tokens(cx).clone();
-        let pink = theme::Tailwind::Pink500.hsla();
         let mut rows: Vec<AnyElement> = Vec::new();
-        rows.push(self.identity_row(&t, pink));
+        rows.push(self.identity_row(&t, t.primary));
         rows.push(self.update_row(&t, cx));
         rows.extend(self.auto_row(&t, cx));
         rows.push(Self::shortcuts_row(&t));

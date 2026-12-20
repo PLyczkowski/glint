@@ -2932,6 +2932,8 @@ pub enum TextRenderingMode {
     PlatformDefault,
     /// Use subpixel (ClearType-style) text rendering.
     Subpixel,
+    /// Use classic pixel-snapped ClearType hinting for sharper small UI text.
+    Crisp,
     /// Use grayscale text rendering.
     Grayscale,
 }

@@ -28,7 +28,7 @@ const DEFAULT_EXCLUSIONS: &str = concat!(
 fn expected_default_json() -> String {
     let settings = format!(
         concat!(
-            r#"{{"theme":"system","backdrop":"mica","accent":"glint","fontSize":"medium","#,
+            r#"{{"theme":"dark","backdrop":"mica","accent":"glint","fontSize":"medium","#,
             r#""showLineNumbers":true,"maxResults":10000,"#,
             r#""editorPath":"","exclusions":{},"saveSearchHistory":true,"#,
             r#""maxHistoryItems":1000,"startFolder":"home","restoreTabs":true,"showHidden":false,"#,
@@ -72,7 +72,7 @@ fn default_state_serializes_to_what_the_old_app_saved() {
 #[test]
 fn default_settings_values() {
     let s = Settings::default();
-    assert_eq!(s.theme, Theme::System);
+    assert_eq!(s.theme, Theme::Dark);
     assert_eq!(s.max_results, Some(10000));
     assert_eq!(s.max_history_items, 1000);
     assert_eq!(s.exclusions.len(), 14 + 8 + 8 + 5 + 5 + 3);
@@ -367,6 +367,19 @@ fn escape_minimizes_omits_default_and_round_trips() {
     state.settings.app.escape_minimizes = true;
     let json = persisted_json(&state).unwrap();
     assert!(json.contains(r#""escapeMinimizes":true"#), "{json}");
+    assert_eq!(load_persisted(&json), state);
+}
+
+#[test]
+fn text_rendering_omits_default_and_round_trips() {
+    let default = AppState::default();
+    assert_eq!(default.settings.text_rendering, TextRendering::Smooth);
+    let default_json = persisted_json(&default).unwrap();
+    assert!(!default_json.contains("textRendering"));
+    let mut state = AppState::default();
+    state.settings.text_rendering = TextRendering::Crisp;
+    let json = persisted_json(&state).unwrap();
+    assert!(json.contains(r#""textRendering":"crisp""#), "{json}");
     assert_eq!(load_persisted(&json), state);
 }
 

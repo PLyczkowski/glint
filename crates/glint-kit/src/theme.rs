@@ -10,7 +10,7 @@
 //! and dark ([`on_appearance_changed`]), and when its accent color changes ([`read_windows_accent`]).
 
 use crate::unheard::{Unheard, unheard};
-use glint_model::store::{Accent, Backdrop, FontSize, Settings, Theme as ThemeSetting};
+use glint_model::store::{Accent, Backdrop, FontSize, Settings, TextRendering, Theme as ThemeSetting};
 use gpui_kit::component::{Theme, ThemeMode};
 use gpui_kit::{App, Global, Hsla, Pixels, SharedString, WindowAppearance, WindowBackgroundAppearance, hsla, px, rgb};
 
@@ -143,43 +143,42 @@ pub struct Tokens {
 }
 
 impl Tokens {
-    /// The light set.
+    /// The solid light palette: crisp neutral grays, white sheet, Slate cyan-blue accent, no aurora wash.
     #[must_use]
     pub fn light() -> Self {
-        let primary = hsl(333., 71., 51.);
+        let primary = hex(0x0000_79a6);
         Self {
             dark: false,
-            aurora: true,
-            folder: None,
-            background: hsl(0., 0., 100.),
-            foreground: hsl(240., 10., 10.),
-            chrome: hsl(240., 6., 95.6),
-            sheet: hsla(0., 0., 1., 0.58),
-            glass: hsla(0., 0., 1., 0.62),
-            current: hsla(240. / 360., 0.1, 0.1, 0.075),
-            card: hsl(0., 0., 100.),
-            popover: hsl(0., 0., 100.),
-            popover_foreground: hsl(240., 10., 10.),
-            // Pink-600 here, pink-500 in the dark: at least 4.5:1 as text and under white text.
+            aurora: false,
+            folder: Some(hex(0x00f2_c94c)),
+            background: hex(0x00ff_ffff),
+            foreground: hex(0x001c_1e21),
+            chrome: hex(0x00f0_f1f3),
+            sheet: hex(0x00ff_ffff),
+            glass: hex(0x00e6_e8ec),
+            current: hex(0x00ff_ffff),
+            card: hex(0x00f6_f7f9),
+            popover: hex(0x00ff_ffff),
+            popover_foreground: hex(0x001c_1e21),
             primary,
-            primary_foreground: hsl(0., 0., 100.),
-            muted: hsl(240., 6., 95.),
-            muted_foreground: hsl(240., 4., 40.),
-            accent: hsla(240. / 360., 0.1, 0.1, 0.055),
-            pressed: hsla(240. / 360., 0.1, 0.1, 0.10),
-            selected: primary.opacity(0.11),
-            selected_hover: primary.opacity(0.16),
-            selected_inactive: hsla(240. / 360., 0.1, 0.1, 0.07),
-            stroke: hsla(240. / 360., 0.1, 0.1, 0.09),
-            glint_from: hex(0x00f4_72b6),
-            glint_to: hex(0x00c0_26d3),
+            primary_foreground: hex(0x00ff_ffff),
+            muted: hex(0x00ec_eef2),
+            muted_foreground: hex(0x005b_5f66),
+            accent: hex(0x00e8_eaee),
+            pressed: hex(0x00dc_dfe5),
+            selected: hex(0x0000_79a6),
+            selected_hover: hex(0x000d_88b8),
+            selected_inactive: hex(0x00dc_e6ec),
+            stroke: hex(0x00d5_d8de),
+            glint_from: primary,
+            glint_to: primary,
             destructive: hsl(0., 72., 51.),
             destructive_foreground: hsl(0., 0., 100.),
-            border: hsl(240., 6., 90.),
-            input: hsl(240., 5., 82.),
+            border: hex(0x00d5_d8de),
+            input: hex(0x00c4_c8d0),
             ring: primary,
-            field: hsl(0., 0., 100.),
-            field_focus: hsl(0., 0., 100.),
+            field: hex(0x00ff_ffff),
+            field_focus: hex(0x00ff_ffff),
             success: hex(0x0005_9669),
             warning: hex(0x00d9_7706),
             tk_keyword: hex(0x00d7_3a49),
@@ -191,44 +190,42 @@ impl Tokens {
         }
     }
 
-    /// The dark set.
+    /// The solid dark Slate palette: cool dark slate grays, cyan-blue accent, steel-teal selection, no aurora wash.
     #[must_use]
     pub fn dark() -> Self {
-        let primary = hsl(330., 81., 60.);
+        let primary = hex(0x0012_95c9);
         Self {
             dark: true,
-            aurora: true,
-            folder: None,
-            // Dark text on the accent, as Windows 11 has in the dark.
+            aurora: false,
+            folder: Some(hex(0x00ff_e699)),
             primary,
-            primary_foreground: hsl(240., 10., 6.),
-            ring: primary,
-            // Three depths: the chrome behind (7.5%), the sheet the files are on (11%), what floats (15%).
-            background: hsl(240., 6., 11.),
-            foreground: hsl(240., 9., 95.5),
-            chrome: hsl(240., 7., 7.5),
-            sheet: hsla(240. / 360., 0.2, 1., 0.034),
-            glass: hsla(240. / 360., 0.2, 1., 0.085),
-            current: hsla(240. / 360., 0.2, 1., 0.09),
-            card: hsl(240., 6., 13.5),
-            popover: hsl(240., 6., 15.),
-            popover_foreground: hsl(240., 9., 95.5),
-            muted: hsl(240., 5., 16.5),
-            muted_foreground: hsl(240., 5., 64.5),
-            accent: hsla(240. / 360., 0.2, 1., 0.07),
-            pressed: hsla(240. / 360., 0.2, 1., 0.11),
-            selected: primary.opacity(0.17),
-            selected_hover: primary.opacity(0.23),
-            selected_inactive: hsla(240. / 360., 0.2, 1., 0.09),
-            stroke: hsla(240. / 360., 0.2, 1., 0.08),
-            glint_from: hex(0x00ff_8fd0),
-            glint_to: hex(0x00d9_46ef),
-            destructive: hsl(0., 72., 60.),
-            destructive_foreground: hsl(240., 10., 6.),
-            border: hsl(240., 5., 18.),
-            input: hsl(240., 5., 26.),
-            field: hsl(240., 6., 14.5),
-            field_focus: hsl(240., 7., 8.5),
+            primary_foreground: hex(0x00ff_ffff),
+            ring: hex(0x0000_79a6),
+            background: hex(0x0037_383c),
+            foreground: hex(0x00e7_e8eb),
+            chrome: hex(0x003d_3e42),
+            sheet: hex(0x0037_383c),
+            glass: hex(0x0044_454a),
+            current: hex(0x0055_565a),
+            card: hex(0x003d_3e42),
+            popover: hex(0x003d_3e42),
+            popover_foreground: hex(0x00e7_e8eb),
+            muted: hex(0x0044_454a),
+            muted_foreground: hex(0x00b4_b5b9),
+            accent: hsla(0., 0., 1., 0.07),
+            pressed: hsla(0., 0., 1., 0.11),
+            selected: hex(0x001e_566d),
+            selected_hover: hex(0x0025_6883),
+            selected_inactive: hex(0x002a_4350),
+            stroke: hex(0x0051_5257),
+            glint_from: primary,
+            glint_to: primary,
+            destructive: hex(0x00e0_5555),
+            destructive_foreground: hex(0x00ff_ffff),
+            border: hex(0x0051_5257),
+            input: hex(0x0058_5a60),
+            field: hex(0x0032_3337),
+            field_focus: hex(0x002c_2d31),
             success: hex(0x0034_d399),
             warning: hex(0x00fb_bf24),
             tk_keyword: hex(0x00ff_7b72),
@@ -312,13 +309,10 @@ impl Tokens {
             tokens.primary = from_rgb(fill);
             tokens.ring = tokens.primary;
             tokens.primary_foreground = text_on(fill);
-            // What is tinted with the accent follows it: the selection, and the glint (the accent to a shade
-            // of itself, lighter in the dark and darker in the light).
-            let (light_tint, dark_tint) = (tokens.selected.a, tokens.selected_hover.a);
-            tokens.selected = tokens.primary.opacity(light_tint);
-            tokens.selected_hover = tokens.primary.opacity(dark_tint);
-            tokens.glint_from = from_rgb(if dark { accent.light[2] } else { accent.light[0] });
-            tokens.glint_to = from_rgb(if dark { accent.accent } else { accent.dark[1] });
+            tokens.selected = from_rgb(if dark { accent.dark[1] } else { accent.dark[0] });
+            tokens.selected_hover = from_rgb(if dark { accent.dark[0] } else { accent.accent });
+            tokens.glint_from = tokens.primary;
+            tokens.glint_to = tokens.primary;
         }
         tokens
     }
@@ -492,6 +486,8 @@ pub struct Looks {
     pub backdrop: Backdrop,
     /// How large text is drawn.
     pub font_size: FontSize,
+    /// How text glyphs are rasterized.
+    pub text_rendering: TextRendering,
 }
 
 impl From<&Settings> for Looks {
@@ -502,6 +498,7 @@ impl From<&Settings> for Looks {
             accent: settings.accent,
             backdrop: settings.backdrop,
             font_size: settings.font_size,
+            text_rendering: settings.text_rendering,
         }
     }
 }
@@ -624,13 +621,17 @@ pub fn label_wash(color: u32) -> Hsla {
 /// What a match of the words in a find box is drawn on, under its text.
 #[must_use]
 pub fn match_tone(t: &Tokens) -> Hsla {
-    Tailwind::Amber400.hsla().opacity(if t.dark { 0.30 } else { 0.55 })
+    Tailwind::Amber400.hsla().opacity(if t.dark { 0.15 } else { 0.55 })
 }
 
 /// [`match_tone`] for the match gone to, which stands out among the others. It covers theirs where it lies over it.
 #[must_use]
 pub fn found_tone(t: &Tokens) -> Hsla {
-    t.card.blend(Tailwind::Orange500.hsla().opacity(0.6))
+    if t.dark {
+        t.card.blend(Tailwind::Amber600.hsla().opacity(0.50))
+    } else {
+        t.card.blend(Tailwind::Orange500.hsla().opacity(0.6))
+    }
 }
 
 /// The colors of the compare marks, of the bars over a closed folder and a search that stopped early, and of the alerts
@@ -657,8 +658,8 @@ impl Tone {
             Tone::Amber => [0x00fc_d34d, 0x00fb_bf24, 0x00f5_9e0b, 0x00b4_5309],
             Tone::Emerald => [0x006e_e7b7, 0x0034_d399, 0x0010_b981, 0x0004_7857],
             Tone::Sky => [0x007d_d3fc, 0x0038_bdf8, 0x000e_a5e9, 0x0003_69a1],
-            Tone::Violet => [0x00c4_b5fd, 0x00a7_8bfa, 0x008b_5cf6, 0x006d_28d9],
-            Tone::Red => [0x00fc_a5a5, 0x00f8_7171, 0x00ef_4444, 0x00b9_1c1c],
+            Tone::Violet => [0x00c4_b5fd, 0x00b6_9dfd, 0x008b_5cf6, 0x006d_28d9],
+            Tone::Red => [0x00fc_a5a5, 0x00fb_8c8c, 0x00ef_4444, 0x00b9_1c1c],
         }
     }
 
@@ -827,47 +828,18 @@ pub fn apply(cx: &mut App) {
         let theme = cx.global::<GlintTheme>();
         (theme.looks.clone(), theme.windows_accent.clone(), theme.schemes.clone())
     };
-    let scheme = looks
-        .color_scheme
-        .as_deref()
-        .map(|id| id.trim().to_lowercase())
-        .and_then(|wanted| {
-            schemes
-                .iter()
-                .find(|t| t.id == wanted)
-                .or_else(|| (!wanted.is_empty()).then(|| schemes.first()).flatten())
-                .cloned()
-        });
-    let dark = match &scheme {
-        Some(def) => def.dark,
-        None => match looks.theme {
-            ThemeSetting::Dark => true,
-            ThemeSetting::Light => false,
-            ThemeSetting::System => matches!(
-                cx.window_appearance(),
-                WindowAppearance::Dark | WindowAppearance::VibrantDark
-            ),
-        },
+    let dark = match looks.theme {
+        ThemeSetting::Dark => true,
+        ThemeSetting::Light => false,
+        ThemeSetting::System => matches!(
+            cx.window_appearance(),
+            WindowAppearance::Dark | WindowAppearance::VibrantDark
+        ),
     };
     let accent = (looks.accent == Accent::Windows)
         .then_some(windows_accent.as_ref())
         .flatten();
-    let tokens = match &scheme {
-        Some(def) => {
-            let base = if def.dark { Tokens::dark() } else { Tokens::light() }.with_definition(def);
-            if let Some(accent) = accent {
-                let fill = if def.dark { accent.light[1] } else { accent.dark[0] };
-                let mut tinted = base;
-                tinted.primary = from_rgb(fill);
-                tinted.ring = tinted.primary;
-                tinted.primary_foreground = text_on(fill);
-                tinted
-            } else {
-                base
-            }
-        }
-        None => Tokens::new(dark, accent),
-    };
+    let tokens = Tokens::new(dark, accent);
     // Flat color schemes (aurora = false, e.g. Slate) render opaque so Mica doesn't wash out their exact slate tones.
     let backdrop = if looks.backdrop == Backdrop::Mica && tokens.aurora {
         supported_material()
@@ -876,6 +848,7 @@ pub fn apply(cx: &mut App) {
     };
     let (sans, mono) = families(cx);
     let font_size = pixels_of(looks.font_size);
+    let text_rendering = looks.text_rendering;
     let chrome = if backdrop.is_some() {
         hsla(0., 0., 0., 0.)
     } else {
@@ -899,6 +872,10 @@ pub fn apply(cx: &mut App) {
     } else {
         gpui_kit::Anchor::BottomRight
     };
+    cx.set_text_rendering_mode(match text_rendering {
+        TextRendering::Smooth => gpui_kit::TextRenderingMode::PlatformDefault,
+        TextRendering::Crisp => gpui_kit::TextRenderingMode::Crisp,
+    });
     Theme::update(cx, |theme| {
         theme.notification.placement = notices_at;
         // Clear of the status bar at the foot of the sheet, which says how a copy or a search went.
