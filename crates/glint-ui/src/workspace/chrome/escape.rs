@@ -122,7 +122,10 @@ mod tests {
             visual.run_until_parked();
             visual.update(|window, cx| window.focused(cx))
         };
-        visual.update(|window, cx| workspace.update(cx, |workspace, cx| workspace.focus_files(window, cx)));
+        visual.update(|window, cx| {
+            crate::state::update(cx, |s| s.app.escape_minimizes = true);
+            workspace.update(cx, |workspace, cx| workspace.focus_files(window, cx));
+        });
         let files = keyboard(&mut visual);
         for key in ["f3", "ctrl-f"] {
             testing::press(&mut visual, key);
