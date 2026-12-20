@@ -13,10 +13,10 @@ use glint_model::marks::Label;
 use glint_model::rank::Visit;
 use glint_model::store::{
     Accent, AppSettings, AppState, Backdrop, CleanupSettings, ColumnWidths, CompareSettings, FileOpSettings,
-    FolderSettings, FolderView, FontSize, GridSettings, HistoryItem, MatchOptions, Mode, OrderedMap, PreviewSettings,
-    QuickLookSettings, RemoteConnection, SavedSearch, SearchOptions, Session, SessionPane, Settings, SidebarSettings,
-    StartFolder, StartupSettings, StripSettings, TabScroll, TextRendering, TextSearchSettings, TextWeight, Theme,
-    ViewMode, Workspace, parse_persisted, persisted_json,
+    FolderSettings, FolderView, FontSize, GridSettings, HistoryItem, MatchOptions, Mode, MoveSettings, OrderedMap,
+    PreviewSettings, QuickLookSettings, RemoteConnection, SavedSearch, SearchOptions, Session, SessionPane, Settings,
+    SidebarSettings, StartFolder, StartupSettings, StripSettings, TabScroll, TextRendering, TextSearchSettings,
+    TextWeight, Theme, ViewMode, Workspace, parse_persisted, persisted_json,
 };
 use glint_model::{Location, Place};
 use serde::{Deserialize, Serialize};
@@ -216,6 +216,8 @@ fn expected() -> AppState {
                 windows_tab_icons: false,
                 shown: true,
             },
+            // Newer than the file.
+            moves: MoveSettings { fast: true },
             file_ops: FileOpSettings {
                 copy_queue: true,
                 verify_copies: false,
