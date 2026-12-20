@@ -10,19 +10,13 @@
 [![Rust and GPUI](https://img.shields.io/badge/Rust-GPUI-b7410e?logo=rust)](#build-from-source)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f)](LICENSE)
 
+<br>
+
+<img src="screenshots/showcase.png" alt="Slate Files in Dark and Light themes: dual-pane view with artwork thumbnails on the left and project files with folder sizes and file counts on the right" width="100%">
+
 </div>
 
 > **Fork note:** Slate Files is a downstream fork of [shadijhade/glint](https://github.com/shadijhade/glint). It keeps Glint's fast Rust/Win32 core, Instant Search service, previews, and Windows shell integration while tailoring the interface, layout, themes, tab workflow, and defaults for dense dual-pane daily use. Upstream improvements and bug fixes from Glint are cherry-picked downstream.
-
-## What Slate Files changes
-
-- **Compact, flat desktop chrome:** Streamlined 36 px top bar with a top-left sidebar toggle, hamburger menu, **New folder** and **Tools** menus on the left, open drag space in the center, and **View** dropdown + view mode controls on the right. The bottom bar is trimmed to half height with a crisp top separator, and the floating bottom action dock is removed.
-- **Solid Dark and Light themes (Dark default):** Unified flat, solid-color Dark and Light palettes with a crisp teal accent and full-width high-contrast list selection borders, removing gradients and tinted washes. Extensible custom JSON themes are supported from Slate's themes folder.
-- **Sharp visual details:** Hard-cornered Windows-yellow folder icons across all views (including live folder preview pockets in grid view), subtle alternating row stripes, 12 px trailing list padding, active-pane edge indicators, and a **Crisp** pixel-snapped text rendering option alongside **Smooth**.
-- **Per-pane navigation bar:** Each pane gets its own navigation buttons, breadcrumb address bar, and search box directly below its tab strip and above its column headers.
-- **Cleaner defaults for dense browsing:** Folder header banner, folder open/tab transition animations, inline folder peek on hover, color labels, Escape-to-minimize, and the automatic cross-pane compare banner are all gated behind Settings toggles (off by default).
-- **Contextual folder menu:** **Paste** is always available in the folder background right-click menu.
-- **Custom-build friendly:** Upstream auto-update prompts are disabled so local fork builds are never overwritten by upstream installers.
 
 ## Features added in Slate Files
 
@@ -35,6 +29,14 @@
 - **Universal Windows shell icons:** Fast cached Windows shell icons for shortcuts (with `.lnk` hidden), files, folders, and tabs.
 - **Configurable list row spacing:** Four density presets (**Tight**, **Compact** default, **Medium**, **Spacious**) to tune vertical spacing between rows.
 - **Zero-downtime live rebuild helper:** [`scripts/rebuild.ps1`](scripts/rebuild.ps1) builds a new release binary while the running copy stays open, then gracefully closes and relaunches it with open tabs and window layout restored.
+
+## What Slate Files changes
+
+- **Compact, flat desktop chrome:** Streamlined 36 px top bar with a top-left sidebar toggle, hamburger menu, **New folder** and **Tools** menus on the left, open drag space in the center, and **View** dropdown + view mode controls on the right. The bottom bar is trimmed to half height with a crisp top separator, and the floating bottom action dock is removed.
+- **Solid Dark and Light themes (Dark default):** Unified flat, solid-color Dark and Light palettes with a crisp teal accent and full-width high-contrast list selection borders, removing gradients and tinted washes. Extensible custom JSON themes are supported from Slate's themes folder.
+- **Sharp visual details:** Hard-cornered Windows-yellow folder icons across all views (including live folder preview pockets in grid view), subtle alternating row stripes, 12 px trailing list padding, active-pane edge indicators, and a **Crisp** pixel-snapped text rendering option alongside **Smooth**.
+- **Per-pane navigation bar:** Each pane gets its own navigation buttons, breadcrumb address bar, and search box directly below its tab strip and above its column headers.
+- **Cleaner defaults for dense browsing:** Folder header banner, folder open/tab transition animations, inline folder peek on hover, color labels, Escape-to-minimize, and the automatic cross-pane compare banner are all gated behind Settings toggles (off by default).
 
 ## Core capabilities inherited from Glint
 
