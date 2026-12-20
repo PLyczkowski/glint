@@ -10,9 +10,7 @@
 //! and dark ([`on_appearance_changed`]), and when its accent color changes ([`read_windows_accent`]).
 
 use crate::unheard::{Unheard, unheard};
-use glint_model::store::{
-    Accent, Backdrop, FontSize, Settings, TextRendering, TextWeight, Theme as ThemeSetting,
-};
+use glint_model::store::{Accent, Backdrop, FontSize, Settings, TextRendering, TextWeight, Theme as ThemeSetting};
 use gpui_kit::component::{Theme, ThemeMode};
 use gpui_kit::{App, Global, Hsla, Pixels, SharedString, WindowAppearance, WindowBackgroundAppearance, hsla, px, rgb};
 
@@ -528,7 +526,6 @@ pub struct GlintTheme {
 impl GlintTheme {
     /// The theme until [`apply`] first runs: `looks`, with light tokens and no material.
     fn unapplied(looks: Looks) -> Self {
-        let rem = pixels_of(looks.font_size);
         Self {
             rem: pixels_of(looks.font_size),
             looks,
@@ -536,10 +533,6 @@ impl GlintTheme {
             schemes: glint_model::theme::built_in_themes(),
             backdrop: None,
             windows_accent: None,
-<<<<<<< HEAD
-            rem,
-=======
->>>>>>> 88a33d04 (feat(settings): choose the font, and how large and heavy text is (#33))
         }
     }
 }

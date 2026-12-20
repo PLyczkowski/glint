@@ -13,7 +13,7 @@ use glint_model::marks::Label;
 use glint_model::rank::Visit;
 use glint_model::store::{
     Accent, AppSettings, AppState, Backdrop, CleanupSettings, ColumnWidths, CompareSettings, FileOpSettings,
-    FolderSettings, FolderView, FontSize, HistoryItem, MatchOptions, Mode, OrderedMap, PreviewSettings,
+    FolderSettings, FolderView, FontSize, GridSettings, HistoryItem, MatchOptions, Mode, OrderedMap, PreviewSettings,
     RemoteConnection, SavedSearch, SearchOptions, Session, SessionPane, Settings, SidebarSettings, StartFolder,
     StartupSettings, StripSettings, TabScroll, TextRendering, TextSearchSettings, TextWeight, Theme, ViewMode,
     Workspace, parse_persisted, persisted_json,
@@ -191,6 +191,7 @@ fn expected() -> AppState {
                 details_open: false,
                 labels_open: false,
             },
+            grid: GridSettings { folder_pictures: true },
             folder: FolderSettings {
                 per_folder_views: false,
                 show_readme: false,

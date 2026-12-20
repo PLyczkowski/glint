@@ -358,6 +358,11 @@ pub const SEARCH: &[Entry] = &[
     ),
     entry(
         Page::Files,
+        glint_model::english!("Pictures on folders"),
+        "covers thumbnails grid tiles contents inside album",
+    ),
+    entry(
+        Page::Files,
         glint_model::english!("A folder's README above the list"),
         "readme markdown",
     ),

@@ -290,6 +290,8 @@ pub struct Settings {
     pub strip: StripSettings,
     /// What a folder keeps and shows of its own.
     pub folder: FolderSettings,
+    /// What the grid's tiles show.
+    pub grid: GridSettings,
     /// How Glint starts and stays.
     pub startup: StartupSettings,
     /// The sidebar.
@@ -345,6 +347,13 @@ pub struct FolderSettings {
     pub readme_open: bool,
     /// Show the large folder title and file-type category pills banner above each pane's file list, off by default.
     pub show_folder_header: bool,
+}
+
+/// What the grid's tiles show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GridSettings {
+    /// Whether a folder's tile shows the first pictures in it, on by default.
+    pub folder_pictures: bool,
 }
 
 /// How Glint starts and stays.
@@ -579,6 +588,7 @@ impl Default for Settings {
                 readme_open: false,
                 show_folder_header: false,
             },
+            grid: GridSettings { folder_pictures: true },
             startup: StartupSettings {
                 restore_tabs: true,
                 keep_in_tray: false,
@@ -646,6 +656,7 @@ impl Serialize for Settings {
             is_chosen(&self.code_font),
             is_chosen(&self.cleanup),
             is_chosen(&self.custom_commands),
+            !self.grid.folder_pictures,
             !self.hide_patterns.is_empty(),
             self.sidebar.horizontal_tabs,
             self.sidebar.windows_tab_icons,
@@ -691,6 +702,9 @@ impl Serialize for Settings {
         out.serialize_field("verifyCopies", &self.file_ops.verify_copies)?;
         out.serialize_field("listThumbnails", &self.preview.list_thumbnails)?;
         out.serialize_field("tileSize", &self.tile_size)?;
+        if !self.grid.folder_pictures {
+            out.serialize_field("folderPictures", &self.grid.folder_pictures)?;
+        }
         out.serialize_field("confirmDelete", &self.file_ops.confirm_delete)?;
         write_chosen(&mut out, "cleanup", &self.cleanup)?;
         out.serialize_field("sort", &self.sort)?;
@@ -812,6 +826,7 @@ lenient_deserialize!(Settings {
     "verifyCopies" => file_ops.verify_copies,
     "listThumbnails" => preview.list_thumbnails,
     "tileSize" => tile_size,
+    "folderPictures" => grid.folder_pictures,
     "confirmDelete" => file_ops.confirm_delete,
     "cleanup" => cleanup,
     "sort" => sort,

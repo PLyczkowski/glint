@@ -355,6 +355,7 @@ mod tests {
     /// Settings on the page with the section, once the fonts are read.
     fn open(cx: &mut TestAppContext) -> (VisualTestContext, Entity<TextPanel>) {
         let (mut visual, view) = open_settings(cx, &Arc::new(Fake::new()), None);
+        visual.simulate_resize(size(px(1100.), px(1400.)));
         go_to(&mut visual, "appearance");
         visual.run_until_parked();
         let panel = view.read_with(&visual, |view, _| view.text.clone());

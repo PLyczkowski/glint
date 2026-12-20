@@ -196,8 +196,8 @@ fn a_picture_fits_its_square_without_being_blown_up() {
 fn only_files_windows_can_make_thumbnails_of_are_asked_for() {
     assert!(Want::for_entry(&file("C:\\x", "a.jpg", 5, 1), 96.0, 1.0).is_some());
     let folder = explorer::fake::folder("C:\\x", "dir");
-    // Folders on disk ask for Windows' live folder thumbnails at grid sizes, not at tiny list-icon sizes.
-    assert!(Want::for_entry(&folder, 96.0, 1.0).is_some());
+    // Folders draw their own open pocket with peeking covers rather than asking Windows for a folder thumbnail.
+    assert!(Want::for_entry(&folder, 96.0, 1.0).is_none());
     assert!(Want::for_entry(&folder, 20.0, 1.0).is_none());
     let asked = Want::for_entry(&file("C:\\x", "a.jpg", 5, 7), 96.0, 1.25).expect("a file");
     assert_eq!((asked.step, asked.modified, asked.bytes), (120, 7, 5));

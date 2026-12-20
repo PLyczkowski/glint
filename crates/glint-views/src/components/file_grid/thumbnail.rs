@@ -21,7 +21,7 @@ use std::hash::{Hash, Hasher};
 use std::pin::Pin;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 mod look;
 mod lru;
@@ -46,10 +46,6 @@ const NONE_COST: usize = 64;
 
 /// An SVG the grid draws itself, up to this size (`MAX_SVG`): Windows has no thumbnail handler for SVG as it comes.
 const MAX_SVG: u64 = 4 << 20;
-
-/// Minimum tile square (logical pixels) at which folders ask Windows for a live folder thumbnail with peeking
-/// image previews. Smaller list-view rows keep the crisp vector folder icon.
-const FOLDER_THUMB_MIN_SQUARE: f32 = 48.0;
 
 /// What an answer says besides its picture.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -179,6 +175,23 @@ thread_local! {
     static LOWERED: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
 }
 
+/// Runs `look` with the key that `entry`'s picture has for a tile of `square` logical pixels at a window `scale`, whose
+/// path is in a buffer that is kept; `None` for an entry that can have no picture.
+fn with_key<T>(entry: &FileEntry, square: f32, scale: f32, look: impl FnOnce(&KeyRef<'_>) -> T) -> Option<T> {
+    let text = picture_path(entry)?;
+    Some(LOWERED.with_borrow_mut(|path| {
+        lower_into(text, path);
+        look(&KeyRef {
+            path,
+            step: thumb_step(square, scale),
+            modified: entry.modified,
+            bytes: entry.size,
+            cloud: is_online_only(entry),
+            icon_only: false,
+        })
+    }))
+}
+
 /// One thumbnail a view shows (or is about to).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Want {
@@ -203,7 +216,7 @@ impl Want {
     #[must_use]
     pub fn for_entry(entry: &FileEntry, square: f32, scale: f32) -> Option<Want> {
         Some(Want {
-            path: picture_path_at(entry, square)?.to_owned(),
+            path: picture_path(entry)?.to_owned(),
             modified: entry.modified,
             bytes: entry.size,
             cached_only: is_online_only(entry),
@@ -265,17 +278,13 @@ impl Want {
 /// folder thumbnails, and SVGs count because the service draws them ([`is_vector`]).
 #[must_use]
 pub fn is_eligible(entry: &FileEntry) -> bool {
-    picture_path_at(entry, FOLDER_THUMB_MIN_SQUARE).is_some()
+    picture_path(entry).is_some()
 }
 
-/// The path that `entry`'s pictures are asked for and kept by at `square` logical pixels, if it can have any.
-/// Folders on disk ask for Windows' live folder thumbnails at grid sizes (`>= 48 px`); smaller list icons and
-/// archived folders keep Glint's vector folder icon.
-fn picture_path_at(entry: &FileEntry, square: f32) -> Option<&str> {
-    if is_locked(entry) {
-        return None;
-    }
-    if entry.dir && (is_archived(entry) || square < FOLDER_THUMB_MIN_SQUARE) {
+/// The path that `entry`'s pictures are asked for and kept by, if it can have any (files on disk or in an archive
+/// Glint can read, not folders — grid folders draw their own open pocket with peeking covers).
+fn picture_path(entry: &FileEntry) -> Option<&str> {
+    if entry.dir || is_locked(entry) {
         return None;
     }
     entry.path.to_str()
@@ -841,13 +850,13 @@ impl Thumbnails {
     /// size's picture, else another size's as a stand-in while it comes (unless far smaller), else the icon.
     #[must_use]
     pub fn look(&self, entry: &FileEntry, square: f32, scale: f32) -> Look {
-        self.look_at(entry, square, scale, false, false)
+        self.look_over(entry, square, scale, Duration::ZERO)
     }
 
     /// Looks up a shell icon previously requested with [`Want::for_icon`].
     #[must_use]
     pub fn look_icon(&self, entry: &FileEntry, square: f32, scale: f32) -> Look {
-        self.look_at(entry, square, scale, false, true)
+        self.look_at(entry, square, scale, Duration::ZERO, true)
     }
 
     /// Looks up a folder or drive shell icon previously requested with [`Want::for_path_icon`].
@@ -894,16 +903,22 @@ impl Thumbnails {
     /// (`window.request_animation_frame()`), or the picture would stay half there.
     #[must_use]
     pub fn look_arriving(&self, entry: &FileEntry, square: f32, scale: f32) -> Look {
-        self.look_at(entry, square, scale, true, false)
+        self.look_over(entry, square, scale, ARRIVE)
     }
 
-    fn look_at(&self, entry: &FileEntry, square: f32, scale: f32, arriving: bool, icon_only: bool) -> Look {
+    /// [`Thumbnails::look_arriving`], with the picture taking `arrives` to come.
+    #[must_use]
+    pub fn look_over(&self, entry: &FileEntry, square: f32, scale: f32, arrives: Duration) -> Look {
+        self.look_at(entry, square, scale, arrives, false)
+    }
+
+    fn look_at(&self, entry: &FileEntry, square: f32, scale: f32, arrives: Duration, icon_only: bool) -> Look {
         let Some(text) = (if icon_only {
             (!entry.dir && !is_archived(entry) && !is_locked(entry))
                 .then(|| entry.path.to_str())
                 .flatten()
         } else {
-            picture_path_at(entry, square)
+            picture_path(entry)
         }) else {
             return Look::Icon;
         };
@@ -930,8 +945,8 @@ impl Thumbnails {
                 }) => {
                     let (w, h) = (nearest_f32(px.0) / scale, nearest_f32(px.1) / scale);
                     let (width, height) = fit(w, h, square, square, false);
-                    let shown = match since.filter(|_| arriving) {
-                        Some(since) => (since.elapsed().as_secs_f32() / ARRIVE.as_secs_f32()).min(1.),
+                    let shown = match since.filter(|_| !arrives.is_zero()) {
+                        Some(since) => (since.elapsed().as_secs_f32() / arrives.as_secs_f32()).min(1.),
                         None => 1.,
                     };
                     Look::Picture(Drawn {
@@ -948,6 +963,26 @@ impl Thumbnails {
                 None => self.stand_in(key.path, square, scale),
             }
         })
+    }
+
+    /// Whether `entry` is known to have no picture.
+    #[must_use]
+    pub fn has_none(&self, entry: &FileEntry, square: f32, scale: f32) -> bool {
+        with_key(entry, square, scale, |key| {
+            let held = self.held.get_by::<dyn KeyParts>(key);
+            held.is_some_and(|held| held.image.is_none())
+        })
+        .unwrap_or(true)
+    }
+
+    /// Whether `entry`'s picture of this size was asked for and isn't in yet.
+    #[must_use]
+    pub fn is_coming(&self, entry: &FileEntry, square: f32, scale: f32) -> bool {
+        with_key(entry, square, scale, |key| {
+            let key: &dyn KeyParts = key;
+            self.wanted.contains_key(key) || self.drawing.contains(key)
+        })
+        .unwrap_or(false)
     }
 
     fn stand_in(&self, path: &str, square: f32, scale: f32) -> Look {
