@@ -472,7 +472,8 @@ impl Render for MarksBlock {
         // Someone with labels turned off or cleared in Settings has no use for them.
         let (has_labels, dots_out) = {
             let s = state::settings(cx);
-            let has_labels = s.color_labels && (!s.labels.is_empty() || facts.is_some_and(|facts| facts.label.is_some()));
+            let has_labels =
+                s.color_labels && (!s.labels.is_empty() || facts.is_some_and(|facts| facts.label.is_some()));
             (has_labels, has_labels && s.strip.labels_open)
         };
         let tags = facts.map_or(&[][..], |facts| &facts.tags);
