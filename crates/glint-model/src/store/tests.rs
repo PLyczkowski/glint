@@ -132,7 +132,6 @@ fn what_is_hidden_from_the_sidebar_is_kept_and_stays_out_of_the_file_while_nothi
 }
 
 #[test]
-<<<<<<< HEAD
 fn a_pinned_place_takes_the_place_of_another_and_both_stay_pinned() {
     let [a, b, c] = ["C:\\a", "C:\\b", "C:\\c"].map(Location::from_path);
     let mut state = AppState {
