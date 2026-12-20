@@ -94,8 +94,19 @@ pub struct FolderCtx {
     pub files_on_clipboard: bool,
     /// Current clipboard contents, for contextual Paste wording (e.g. "Paste picture", "Paste 3 files").
     pub clip: glint_model::aware::Clip,
-    /// What of the sidebar the menu was opened on, when it can be hidden there.
+    /// Where in the sidebar the menu was opened on it, if it was there.
+    pub seat: SidebarSeat,
+}
+
+/// Where in the sidebar a place is, for what its menu can do with it there.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SidebarSeat {
+    /// What of the sidebar it is, when it can be hidden there.
     pub part: Option<SidebarPart>,
+    /// The pinned place above it in its section, when it is a pinned one itself: it can take that one's place.
+    pub above: Option<Location>,
+    /// The one below it.
+    pub below: Option<Location>,
 }
 
 /// "Undo", saying what it takes back.
@@ -246,9 +257,23 @@ fn name_pin_row(pinned: bool, current: bool, place: &Location) -> Option<Node> {
     })
 }
 
+/// A pinned place up or down among the others in the sidebar, from its own menu there.
+fn move_pin_rows(place: &Location, seat: &SidebarSeat) -> [Option<Node>; 2] {
+    let row = |label, icon, target: &Option<Location>| {
+        let target = target.clone()?;
+        let place = place.clone();
+        Some(Entry::task(label, icon, Task::MovePin { place, target }).node())
+    };
+    [
+        row(t!("Move up in sidebar"), IconName::ArrowUp, &seat.above),
+        row(t!("Move down in sidebar"), IconName::ArrowDown, &seat.below),
+    ]
+}
+
 /// Takes a place Glint put in the sidebar out of it, from the place's own menu there.
-fn hide_row(part: Option<SidebarPart>) -> Option<Node> {
-    part.map(|part| Entry::task(t!("Hide from sidebar"), IconName::EyeOff, Task::HideInSidebar(part)).node())
+fn hide_row(part: Option<&SidebarPart>) -> Option<Node> {
+    let part = part?.clone();
+    Some(Entry::task(t!("Hide from sidebar"), IconName::EyeOff, Task::HideInSidebar(part)).node())
 }
 
 fn copy_path_entry(folder: &str) -> Entry {
@@ -288,7 +313,7 @@ fn recycle_bin_menu(place: &Location, current: bool, c: &FolderCtx, view: Option
     let m: Vec<Option<Node>> = vec![
         when(!current, || Node::Item(open_entry(place))),
         when(!current, || Node::Item(open_in_new_tab_entry(place))),
-        hide_row(c.part),
+        hide_row(c.seat.part.as_ref()),
         view.and_then(|v| v.restore_shown.as_ref()).map(|(label, paths)| {
             Entry::ask(
                 label.clone(),
@@ -386,7 +411,7 @@ impl Facts<'_> {
             when(!current, || Node::Item(open_entry(place))),
             when(!current, || Node::Item(open_in_new_tab_entry(place))),
             name_pin_row(pinned, current, place),
-            hide_row(c.part),
+            hide_row(c.seat.part.as_ref()),
             connection_row(c, t!("Edit the connection…"), IconName::PlugZap, |id| {
                 MenuEvent::EditConnection { id }
             }),
@@ -515,6 +540,8 @@ impl Facts<'_> {
             ),
             Some(separator()),
         ];
+        more.extend(move_pin_rows(place, &c.seat));
+        more.push(Some(separator()));
         more.push(when(reads && !c.data.openers.is_empty(), || {
             open_in_menu(Path::new(&*place.os_text()), &c.data)
         }));

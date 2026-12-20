@@ -13,10 +13,10 @@ use glint_model::marks::Label;
 use glint_model::rank::Visit;
 use glint_model::store::{
     Accent, AppSettings, AppState, Backdrop, CleanupSettings, ColumnWidths, CompareSettings, FileOpSettings,
-    FolderSettings, FolderView, FontSize, GridSettings, HistoryItem, MatchOptions, Mode, OrderedMap, PreviewSettings,
-    QuickLookSettings, RemoteConnection, SavedSearch, SearchOptions, Session, SessionPane, Settings, SidebarSettings,
-    StartFolder, StartupSettings, StripSettings, TabScroll, TextRendering, TextSearchSettings, TextWeight, Theme,
-    TransferSettings, ViewMode, Workspace, parse_persisted, persisted_json,
+    FolderSettings, FolderView, FontSize, GridSettings, HistoryItem, MatchOptions, Mode, OrderedMap, PreviewPlace,
+    PreviewSettings, QuickLookSettings, RemoteConnection, SavedSearch, SearchOptions, Session, SessionPane, Settings,
+    SidebarSettings, StartFolder, StartupSettings, StripSettings, TabScroll, TextRendering, TextSearchSettings,
+    TextWeight, Theme, TransferSettings, ViewMode, Workspace, parse_persisted, persisted_json,
 };
 use glint_model::{Location, Place};
 use serde::{Deserialize, Serialize};
@@ -155,6 +155,8 @@ fn expected() -> AppState {
                 ..ColumnWidths::default()
             },
             preview_width: Some(360.0),
+            preview_place: PreviewPlace::default(),
+            preview_height: None,
             dual_split: Some(0.4),
             growth_days: 30,
             // Newer than the file.
@@ -173,6 +175,7 @@ fn expected() -> AppState {
             ],
             sidebar_folded: strings(&["Tags"]),
             sidebar_hidden: Vec::new(),
+            sidebar_order: Vec::new(),
             quick_renames: strings(&["{name}_old"]),
             quick_folders: strings(&["{now:yyyy}"]),
             // 0.21.0 had none, and they aren't written while there are none.

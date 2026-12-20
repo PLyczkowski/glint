@@ -24,6 +24,7 @@ pub use sources::{PlayerSources, player_sources};
 
 use super::Place;
 use super::picture::retire;
+use super::room::Room;
 use super::states::Waiting;
 use super::trouble::Trouble;
 use crate::dialogs::media_tools::{self, CantPlay, CantPlayEvent};
@@ -158,6 +159,8 @@ pub struct PlayerView {
     frame: Option<Frame>,
     cover: Option<Arc<RenderImage>>,
     peaks: Option<Arc<Vec<f32>>>,
+    /// Where the player is, and so where its controls go.
+    room: Room,
     /// Plays as soon as there is something to play.
     plays_at_once: bool,
     /// The space the picture may take, measured while drawing.
@@ -212,6 +215,7 @@ impl PlayerView {
             frame: None,
             cover: None,
             peaks: None,
+            room: Room::new(cx),
             plays_at_once: false,
             area: Rc::default(),
             asked: (0, 0),
@@ -235,9 +239,11 @@ impl PlayerView {
         view
     }
 
-    /// The player drawn at `place`: starts playing right away in Quick Look when Settings asks for it.
+    /// The player drawn at `place`, which says how much room there is for its tools and whether Quick Look plays it at
+    /// once.
     #[must_use]
     pub(super) fn at(mut self, place: Place, cx: &App) -> Self {
+        self.room.is_at(place);
         self.plays_at_once = place == Place::QuickLook && crate::state::settings(cx).quick_look.plays;
         self.play_at_once();
         self
@@ -249,7 +255,6 @@ impl PlayerView {
             self.send(Command::Play);
         }
     }
-
     /// Where it is, in seconds.
     #[must_use]
     pub fn position(&self) -> f64 {

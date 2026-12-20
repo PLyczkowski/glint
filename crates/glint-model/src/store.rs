@@ -34,8 +34,8 @@ pub use session::{
 };
 pub use settings::{
     Accent, AppSettings, Backdrop, CleanupSettings, Column, ColumnWidths, CompareSettings, FileOpSettings,
-    FolderSettings, FontSize, GridSettings, PreviewSettings, QuickLookSettings, RowSpacing, Settings, SidebarSettings,
-    StartFolder, StartupSettings, StripSettings, TextRendering, TextSearchSettings, TextWeight, Theme,
+    FolderSettings, FontSize, GridSettings, PreviewPlace, PreviewSettings, QuickLookSettings, RowSpacing, Settings,
+    SidebarSettings, StartFolder, StartupSettings, StripSettings, TextRendering, TextSearchSettings, TextWeight, Theme,
     TransferSettings,
 };
 
@@ -241,6 +241,16 @@ impl AppState {
             self.pin_names.remove(&*folder.map_key());
         } else {
             self.pinned.push(folder.clone());
+        }
+    }
+
+    /// Moves a pinned place to where `target` is among them, which makes room towards where it was. Does nothing when
+    /// either isn't pinned.
+    pub fn move_pin(&mut self, pin: &Location, target: &Location) {
+        let place = |of: &Location| self.pinned.iter().position(|p| p == of);
+        if let (Some(from), Some(to)) = (place(pin), place(target)) {
+            let moved = self.pinned.remove(from);
+            self.pinned.insert(to, moved);
         }
     }
 

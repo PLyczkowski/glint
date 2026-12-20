@@ -318,6 +318,11 @@ pub const SEARCH: &[Entry] = &[
     ),
     entry(
         Page::Files,
+        glint_model::english!("Where the preview pane is"),
+        "preview panel place position side sidebar bottom foot",
+    ),
+    entry(
+        Page::Files,
         glint_model::english!("Use Windows' previewers"),
         "preview handlers office word excel powerpoint fonts explorer",
     ),
@@ -348,8 +353,8 @@ pub const SEARCH: &[Entry] = &[
     ),
     entry(
         Page::Files,
-        glint_model::english!("Shown in the sidebar"),
-        "hide remove quick access places recent gallery home desktop documents downloads pictures music videos recycle bin labels tags navigation pane",
+        glint_model::english!("What the sidebar shows"),
+        "hide show remove order reorder move edit customize sections quick access places recent gallery home desktop documents downloads pictures music videos drives network linux wsl recycle bin labels tags searches navigation pane",
     ),
     entry(
         Page::Files,
