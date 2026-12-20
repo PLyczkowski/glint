@@ -295,17 +295,21 @@ pub fn segmented<T: PartialEq + Clone + 'static>(
         .p(space(0.5))
         .gap(space(0.5))
         .rounded(theme::size::RADIUS)
-        .bg(t.foreground.opacity(0.05))
+        .border_1()
+        .border_color(t.border)
+        .bg(t.background)
         .children(options.into_iter().enumerate().map(|(i, (option, label))| {
             let chosen = &option == current;
             let on_change = on_change.clone();
+            let chosen_bg = if t.aurora { t.background } else { t.selected };
+            let chosen_fg = if t.aurora { t.foreground } else { t.primary_foreground };
             Button::new(id(&["settings-choice", slot, &i.to_string()]))
                 .custom(
                     ButtonCustomVariant::new(cx)
-                        .color(if chosen { t.background } else { t.background.opacity(0.) })
-                        .foreground(if chosen { t.foreground } else { t.muted_foreground })
-                        .hover(if chosen { t.background } else { t.accent })
-                        .active(if chosen { t.background } else { t.accent }),
+                        .color(if chosen { chosen_bg } else { t.background.opacity(0.) })
+                        .foreground(if chosen { chosen_fg } else { t.muted_foreground })
+                        .hover(if chosen { chosen_bg } else { t.accent })
+                        .active(if chosen { chosen_bg } else { t.accent }),
                 )
                 .role(Role::RadioButton)
                 .accessibility_label(label.clone())
