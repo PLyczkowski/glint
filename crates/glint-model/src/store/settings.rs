@@ -292,6 +292,8 @@ pub struct Settings {
     pub folder: FolderSettings,
     /// What the grid's tiles show.
     pub grid: GridSettings,
+    /// What Quick Look does when it opens.
+    pub quick_look: QuickLookSettings,
     /// How Glint starts and stays.
     pub startup: StartupSettings,
     /// The sidebar.
@@ -354,6 +356,13 @@ pub struct FolderSettings {
 pub struct GridSettings {
     /// Whether a folder's tile shows the first pictures in it, on by default.
     pub folder_pictures: bool,
+}
+
+/// What Quick Look does when Space opens it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct QuickLookSettings {
+    /// Whether a song or a video starts playing at once, on by default.
+    pub plays: bool,
 }
 
 /// How Glint starts and stays.
@@ -589,6 +598,7 @@ impl Default for Settings {
                 show_folder_header: false,
             },
             grid: GridSettings { folder_pictures: true },
+            quick_look: QuickLookSettings { plays: true },
             startup: StartupSettings {
                 restore_tabs: true,
                 keep_in_tray: false,
@@ -657,6 +667,7 @@ impl Serialize for Settings {
             is_chosen(&self.cleanup),
             is_chosen(&self.custom_commands),
             !self.grid.folder_pictures,
+            !self.quick_look.plays,
             !self.hide_patterns.is_empty(),
             self.sidebar.horizontal_tabs,
             self.sidebar.windows_tab_icons,
@@ -704,6 +715,9 @@ impl Serialize for Settings {
         out.serialize_field("tileSize", &self.tile_size)?;
         if !self.grid.folder_pictures {
             out.serialize_field("folderPictures", &self.grid.folder_pictures)?;
+        }
+        if !self.quick_look.plays {
+            out.serialize_field("quickLookPlays", &self.quick_look.plays)?;
         }
         out.serialize_field("confirmDelete", &self.file_ops.confirm_delete)?;
         write_chosen(&mut out, "cleanup", &self.cleanup)?;
@@ -827,6 +841,7 @@ lenient_deserialize!(Settings {
     "listThumbnails" => preview.list_thumbnails,
     "tileSize" => tile_size,
     "folderPictures" => grid.folder_pictures,
+    "quickLookPlays" => quick_look.plays,
     "confirmDelete" => file_ops.confirm_delete,
     "cleanup" => cleanup,
     "sort" => sort,

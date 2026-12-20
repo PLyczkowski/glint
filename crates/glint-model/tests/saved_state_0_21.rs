@@ -14,9 +14,9 @@ use glint_model::rank::Visit;
 use glint_model::store::{
     Accent, AppSettings, AppState, Backdrop, CleanupSettings, ColumnWidths, CompareSettings, FileOpSettings,
     FolderSettings, FolderView, FontSize, GridSettings, HistoryItem, MatchOptions, Mode, OrderedMap, PreviewSettings,
-    RemoteConnection, SavedSearch, SearchOptions, Session, SessionPane, Settings, SidebarSettings, StartFolder,
-    StartupSettings, StripSettings, TabScroll, TextRendering, TextSearchSettings, TextWeight, Theme, ViewMode,
-    Workspace, parse_persisted, persisted_json,
+    QuickLookSettings, RemoteConnection, SavedSearch, SearchOptions, Session, SessionPane, Settings, SidebarSettings,
+    StartFolder, StartupSettings, StripSettings, TabScroll, TextRendering, TextSearchSettings, TextWeight, Theme,
+    ViewMode, Workspace, parse_persisted, persisted_json,
 };
 use glint_model::{Location, Place};
 use serde::{Deserialize, Serialize};
@@ -192,6 +192,7 @@ fn expected() -> AppState {
                 labels_open: false,
             },
             grid: GridSettings { folder_pictures: true },
+            quick_look: QuickLookSettings { plays: true },
             folder: FolderSettings {
                 per_folder_views: false,
                 show_readme: false,

@@ -764,6 +764,7 @@ pub fn straighten_alpha(bgra: &mut [u8]) {
     }
 }
 
+mod own;
 pub(crate) mod win;
 
 #[cfg(test)]
