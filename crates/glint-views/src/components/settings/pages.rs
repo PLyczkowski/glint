@@ -323,6 +323,11 @@ pub const SEARCH: &[Entry] = &[
     ),
     entry(
         Page::Files,
+        glint_model::english!("Open pictures at 100% zoom with Space"),
+        "quick look peek actual size 100% zoom crop image photo picture",
+    ),
+    entry(
+        Page::Files,
         glint_model::english!("Preview pane"),
         "preview panel quick look side",
     ),

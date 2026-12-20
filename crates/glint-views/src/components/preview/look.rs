@@ -169,12 +169,21 @@ impl Look {
         window: &mut Window,
         cx: &mut App,
     ) {
-        let (maximized, focus) = {
+        let (maximized, focus, preview) = {
             let look = look.read(cx);
-            (look.maximized.clone(), look.focus.clone())
+            (look.maximized.clone(), look.focus.clone(), look.preview.clone())
         };
         window.open_dialog(cx, move |dialog, window, cx| {
-            let (width, height) = extent(window.viewport_size(), maximized.get(), f32::from(theme::rem_size(cx)));
+            let is_picture = glint_model::file_types::kind_of(preview.read(cx).view().read(cx).entry()).preview
+                == Some(glint_model::file_types::PreviewKind::Image);
+            let actual_size = crate::state::try_settings(cx).is_some_and(|s| s.quick_look.actual_size);
+            let is_max = maximized.get();
+            let (width, height) = extent(
+                window.viewport_size(),
+                is_max || (actual_size && is_picture),
+                is_max,
+                f32::from(theme::rem_size(cx)),
+            );
             match from(window, cx) {
                 Some(from) => dialog.opens_from(from),
                 None => dialog,
@@ -196,15 +205,17 @@ impl Look {
 /// Whether the box has too little room in `window` for a header of one line.
 pub(super) fn is_narrow(window: &Window, maximized: bool, cx: &App) -> bool {
     let rem = f32::from(theme::rem_size(cx));
-    extent(window.viewport_size(), maximized, rem).0 < NARROW * rem
+    extent(window.viewport_size(), maximized, maximized, rem).0 < NARROW * rem
 }
 
 /// The dialog's width and height in a window of `viewport`, in pixels, with `rem` pixels to the rem.
-fn extent(viewport: Size<Pixels>, maximized: bool, rem: f32) -> (f32, f32) {
+/// When `unbounded` is true, the dialog uses the full window room minus its margin (e.g. maximized or Quick Look
+/// showing a picture at 100% zoom).
+fn extent(viewport: Size<Pixels>, unbounded: bool, maximized: bool, rem: f32) -> (f32, f32) {
     let margin = if maximized { MAXIMIZED_MARGIN } else { MARGIN } * rem;
     let side = |room: Pixels, most: f32| {
         let room = (f32::from(room) - margin * 2.).max(0.);
-        if maximized { room } else { room.min(most * rem) }
+        if unbounded { room } else { room.min(most * rem) }
     };
     (side(viewport.width, MAX_WIDTH), side(viewport.height, MAX_HEIGHT))
 }
@@ -388,10 +399,11 @@ mod tests {
     #[test]
     fn the_dialog_keeps_a_margin_and_grows_with_the_text_up_to_its_most() {
         let window = |width, height| size(px(width), px(height));
-        assert_eq!(extent(window(1000., 700.), false, 16.), (936., 636.));
-        assert_eq!(extent(window(3000., 2000.), false, 16.), (1280., 896.));
-        assert_eq!(extent(window(3000., 2000.), false, 20.), (1600., 1120.));
-        assert_eq!(extent(window(3000., 2000.), true, 16.), (2980., 1980.));
-        assert_eq!(extent(window(20., 10.), false, 16.), (0., 0.), "no room at all");
+        assert_eq!(extent(window(1000., 700.), false, false, 16.), (936., 636.));
+        assert_eq!(extent(window(3000., 2000.), false, false, 16.), (1280., 896.));
+        assert_eq!(extent(window(3000., 2000.), false, false, 20.), (1600., 1120.));
+        assert_eq!(extent(window(3000., 2000.), true, false, 16.), (2936., 1936.));
+        assert_eq!(extent(window(3000., 2000.), true, true, 16.), (2980., 1980.));
+        assert_eq!(extent(window(20., 10.), false, false, 16.), (0., 0.), "no room at all");
     }
 }

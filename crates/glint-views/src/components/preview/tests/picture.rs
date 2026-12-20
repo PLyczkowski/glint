@@ -433,6 +433,29 @@ fn a_photo_stays_fitted_as_its_pane_grows_and_a_zoomed_one_fills_it(cx: &mut Tes
 }
 
 #[gpui_kit::test]
+fn quick_look_opens_large_picture_at_actual_size_when_enabled_and_fitted_when_disabled(cx: &mut TestAppContext) {
+    let _guard = testing::lock();
+    let mut env = setup(cx);
+    env.visual.simulate_resize(size(px(1000.), px(500.)));
+    env.open_files("pictures", &[("photo.png", &PHOTO)]);
+    env.select("photo.png");
+    env.look();
+    let picture = env.looked_as::<PictureView>();
+    // Test window has scale factor 2.0, so a 2400 px image at 100% actual size is 1200 logical px wide (cropped).
+    let placed_w = picture.read_with(&env.visual, |p, _| p.placed().expect("it is shown").size.width);
+    assert_eq!(placed_w, px(1200.));
+
+    // Closing, disabling the setting, and reopening fits the image inside the Quick Look dialog.
+    env.press("escape");
+    env.visual
+        .update(|_, cx| crate::state::update(cx, |s| s.quick_look.actual_size = false));
+    env.look();
+    let picture = env.looked_as::<PictureView>();
+    let fitted_w = picture.read_with(&env.visual, |p, _| p.placed().expect("it is shown").size.width);
+    assert!(fitted_w < px(1000.), "expected fitted width < 1000, got {fitted_w:?}");
+}
+
+#[gpui_kit::test]
 fn the_zoom_keys_work_in_quick_look(cx: &mut TestAppContext) {
     let _guard = testing::lock();
     let mut env = setup(cx);

@@ -233,7 +233,7 @@ impl AnyPreviewer {
             Body::Locked => cx.new(|cx| LockedCard::new(entry, window, cx)).into(),
             Body::Archive => cx.new(|cx| ArchiveCard::new(entry.clone(), cx)).into(),
             Body::Picture => cx
-                .new(|cx| PictureView::new(entry.clone(), window, cx).at(place))
+                .new(|cx| PictureView::new_at(entry.clone(), place, window, cx))
                 .into(),
             Body::Text => cx
                 .new(|cx| TextProbe::new(entry, As::Text, Some(place), window, cx))

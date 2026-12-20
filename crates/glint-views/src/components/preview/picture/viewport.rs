@@ -133,6 +133,7 @@ impl Viewport {
         match zoom {
             Zoom::Fit if self.fitted() < 1. => Zoom::Times(1.),
             Zoom::Fit => Zoom::Times(2.),
+            Zoom::Times(t) if self.fitted() >= 1. && (t - 1.).abs() < 0.01 => Zoom::Times(2.),
             Zoom::Fill | Zoom::Times(_) => Zoom::Fit,
         }
     }

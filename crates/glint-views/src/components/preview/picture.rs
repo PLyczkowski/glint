@@ -320,6 +320,8 @@ pub struct PictureView {
     space: Rc<Cell<Bounds<Pixels>>>,
     copying: bool,
     rotating: bool,
+    /// Where the picture is shown: the preview pane or Quick Look.
+    place: Place,
     /// Where the picture is, and so where its tools go.
     room: Room,
     /// What the row under the picture had room for when it was drawn last.
@@ -334,8 +336,15 @@ pub struct PictureView {
 impl PictureView {
     /// The picture of `entry`, which starts being read at once, off the UI thread.
     pub fn new(entry: FileEntry, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        Self::new_at(entry, Place::Pane, window, cx)
+    }
+
+    /// The picture of `entry` at `place` (pane or Quick Look), reading at the right initial zoom right away.
+    pub(super) fn new_at(entry: FileEntry, place: Place, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let extracting = is_archived(&entry).then(|| t!("Extracting from the archive…"));
         let waiting = cx.new(|cx| Waiting::new(&entry, extracting, cx));
+        let mut room = Room::new(cx);
+        room.is_at(place);
         let mut view = PictureView {
             entry,
             sources: sources(cx),
@@ -351,7 +360,8 @@ impl PictureView {
             space: Rc::default(),
             copying: false,
             rotating: false,
-            room: Room::new(cx),
+            place,
+            room,
             in_row: InRow::default(),
             menu: None,
             loading: Keep::default(),
@@ -361,11 +371,13 @@ impl PictureView {
         view
     }
 
-    /// The picture drawn at `place`, which says how much room there is for its tools.
-    #[must_use]
-    pub(super) fn at(mut self, place: Place) -> Self {
-        self.room.is_at(place);
-        self
+    /// Initial zoom for a newly loaded picture: 100% actual size in Quick Look when the setting is on, else Fit.
+    fn initial_zoom(&self, cx: &App) -> Zoom {
+        if self.place == Place::QuickLook && crate::state::try_settings(cx).is_some_and(|s| s.quick_look.actual_size) {
+            Zoom::Times(1.)
+        } else {
+            Zoom::Fit
+        }
     }
 
     fn local(&self) -> bool {
@@ -380,10 +392,10 @@ impl PictureView {
         self.local() && WALLPAPER_EXTS.contains(&self.entry.ext())
     }
 
-    /// Reads the picture, to show all of it in place of what is there now.
+    /// Reads the picture, to show it at its initial zoom in place of what is there now.
     fn load(&mut self, window: &Window, cx: &mut Context<Self>) {
         self.sharpening = None;
-        self.zoom = Zoom::Fit;
+        self.zoom = self.initial_zoom(cx);
         self.pan = Point::default();
         if let Some(ready) = self.kept(window) {
             self.load = Load::Ready(ready);

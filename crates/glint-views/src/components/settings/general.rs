@@ -622,6 +622,16 @@ impl SettingsView {
                 t,
             ),
             Self::flag(
+                "quick-look-actual-size",
+                t!("Open pictures at 100% zoom with Space"),
+                Some(t!(
+                    "Quick Look displays images at actual size, cropping if larger than the window"
+                )),
+                s.quick_look.actual_size,
+                |s, v| s.quick_look.actual_size = v,
+                t,
+            ),
+            Self::flag(
                 "windows-previewers",
                 t!("Use Windows' previewers"),
                 Some(t!(

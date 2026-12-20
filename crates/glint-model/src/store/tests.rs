@@ -187,14 +187,15 @@ fn pictures_on_folders_stay_out_of_the_file_until_they_are_switched_off() {
 fn tile_names_and_quick_look_plays_stay_out_of_the_file_until_switched_off() {
     let mut state = AppState::default();
     let json = persisted_json(&state).unwrap();
-    for key in ["tileNames", "quickLookPlays"] {
+    for key in ["tileNames", "quickLookPlays", "quickLookActualSize"] {
         assert!(!json.contains(key), "{key} in {json}");
     }
     let settings = &mut state.settings;
     settings.grid.names = false;
     settings.quick_look.plays = false;
+    settings.quick_look.actual_size = false;
     let json = persisted_json(&state).unwrap();
-    let kept = r#""tileNames":false,"quickLookPlays":false,"#;
+    let kept = r#""tileNames":false,"quickLookPlays":false,"quickLookActualSize":false,"#;
     assert!(json.contains(kept), "{json}");
     assert_eq!(load_persisted(&json), state);
 }

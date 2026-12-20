@@ -200,7 +200,10 @@ fn expected() -> AppState {
                 folder_pictures: true,
                 names: true,
             },
-            quick_look: QuickLookSettings { plays: true },
+            quick_look: QuickLookSettings {
+                plays: true,
+                actual_size: true,
+            },
             folder: FolderSettings {
                 per_folder_views: false,
                 show_readme: false,

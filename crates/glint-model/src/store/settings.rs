@@ -420,6 +420,8 @@ pub struct GridSettings {
 pub struct QuickLookSettings {
     /// Whether a song or a video starts playing at once, on by default.
     pub plays: bool,
+    /// Whether pictures open at 100% actual size (cropping if larger than the window) instead of fitting, on by default.
+    pub actual_size: bool,
 }
 
 /// Where the preview pane is.
@@ -681,7 +683,10 @@ impl Default for Settings {
                 folder_pictures: true,
                 names: true,
             },
-            quick_look: QuickLookSettings { plays: true },
+            quick_look: QuickLookSettings {
+                plays: true,
+                actual_size: true,
+            },
             startup: StartupSettings {
                 restore_tabs: true,
                 keep_in_tray: false,
@@ -759,6 +764,7 @@ impl Serialize for Settings {
             !self.grid.folder_pictures,
             !self.grid.names,
             !self.quick_look.plays,
+            !self.quick_look.actual_size,
             !self.hide_patterns.is_empty(),
             self.sidebar.horizontal_tabs,
             self.sidebar.windows_tab_icons,
@@ -816,6 +822,9 @@ impl Serialize for Settings {
         }
         if !self.quick_look.plays {
             out.serialize_field("quickLookPlays", &self.quick_look.plays)?;
+        }
+        if !self.quick_look.actual_size {
+            out.serialize_field("quickLookActualSize", &self.quick_look.actual_size)?;
         }
         out.serialize_field("confirmDelete", &self.file_ops.confirm_delete)?;
         write_chosen(&mut out, "cleanup", &self.cleanup)?;
@@ -947,6 +956,7 @@ lenient_deserialize!(Settings {
     "folderPictures" => grid.folder_pictures,
     "tileNames" => grid.names,
     "quickLookPlays" => quick_look.plays,
+    "quickLookActualSize" => quick_look.actual_size,
     "confirmDelete" => file_ops.confirm_delete,
     "cleanup" => cleanup,
     "sort" => sort,
