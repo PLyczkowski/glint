@@ -23,7 +23,10 @@ use std::path::Path;
 const KNOWN: &[&str] = &["zh-CN", "de", "ar"];
 
 fn main() {
-    let locales = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../locales");
+    // Asked for as it runs: `env!` keeps the path this script was compiled at, so a checkout that was renamed
+    // looked for the catalogs in its old folder and was built without them.
+    let root = std::env::var_os("CARGO_MANIFEST_DIR").expect("cargo sets CARGO_MANIFEST_DIR");
+    let locales = Path::new(&root).join("../../locales");
     println!("cargo:rerun-if-changed=src/po.rs");
 
     let mut files: Vec<_> = std::fs::read_dir(&locales)
