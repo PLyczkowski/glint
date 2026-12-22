@@ -33,6 +33,18 @@ The exit code is 0 when no check failed (known issues don't count), 1 when a che
 start or was aborted, 4 when your own Glint files changed or a `Glint.exe` was left running (see below). The last
 lines say which.
 
+### Restoring a minimized window
+
+`restore-minimized.ps1` stands apart from the run above: it starts the debug app on a hidden desktop with a profile of
+its own, so it takes neither the mouse nor the foreground and can run while your own Glint is open (about 20 s). It
+minimizes the window, tells it a second time that it is minimized, as Windows can when the PC wakes, restores it and
+checks that it still draws. Then, in a fresh app, it maximizes a minimized window and checks that it is drawn at its
+new size. Exit code 0 when both hold.
+
+```powershell
+pwsh -NoProfile -File tests\e2e\restore-minimized.ps1
+```
+
 ### Result words
 
 | Word | Meaning |

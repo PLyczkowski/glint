@@ -523,6 +523,11 @@ impl DirectXRenderer {
                 .OMSetRenderTargets(Some(slice::from_ref(&resources.render_target_view)), None);
         }
 
+        // Glint: the frame log says what size is drawn at (tests/e2e/restore-minimized.ps1 reads it).
+        if std::env::var_os("GLINT_FRAME_LOG").is_some() {
+            eprintln!("target width={width} height={height}");
+        }
+
         Ok(())
     }
 

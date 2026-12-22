@@ -220,12 +220,17 @@ impl WindowsWindowInner {
         // reads `IsIconic` at delivery, so one call covers both directions.
         self.report_visibility();
 
-        // Don't resize the renderer when the window is minimized, but record that it was minimized so
-        // that on restore the swap chain can be recreated via `update_drawable_size_even_if_unchanged`.
+        // Don't resize the renderer when the window is minimized, and draw nothing until it is restored: the
+        // frame callback is set aside meanwhile.
         if wparam.0 == SIZE_MINIMIZED as usize {
-            self.state
-                .restore_from_minimized
-                .set(self.state.callbacks.request_frame.take());
+            // Glint: Windows can say so again of a window that is minimized already (the PC waking from sleep).
+            // The callback is set aside by then, and putting the empty slot over it would lose it: the window
+            // would never draw again.
+            if let Some(request_frame) = self.state.callbacks.request_frame.take() {
+                self.state
+                    .restore_from_minimized
+                    .set(Some(request_frame));
+            }
             return Some(0);
         }
 
@@ -234,17 +239,16 @@ impl WindowsWindowInner {
         let new_size = size(DevicePixels(width), DevicePixels(height));
 
         let scale_factor = self.state.scale_factor.get();
-        let mut should_resize_renderer = false;
         if let Some(restore_from_minimized) = self.state.restore_from_minimized.take() {
             self.state
                 .callbacks
                 .request_frame
                 .set(Some(restore_from_minimized));
-        } else {
-            should_resize_renderer = true;
         }
 
-        self.handle_size_change(new_size, scale_factor, should_resize_renderer);
+        // Glint: the renderer is resized on a restore too (it does nothing at the size it has): the window can come
+        // back at another size than it was minimized at, maximized from the taskbar or on another display.
+        self.handle_size_change(new_size, scale_factor);
         Some(0)
     }
 
@@ -252,14 +256,11 @@ impl WindowsWindowInner {
         &self,
         device_size: Size<DevicePixels>,
         scale_factor: f32,
-        should_resize_renderer: bool,
     ) {
         let new_logical_size = device_size.to_pixels(scale_factor);
 
         self.state.logical_size.set(new_logical_size);
-        if should_resize_renderer
-            && let Err(e) = self.state.renderer.borrow_mut().resize(device_size)
-        {
+        if let Err(e) = self.state.renderer.borrow_mut().resize(device_size) {
             log::error!("Failed to resize renderer, invalidating devices: {}", e);
             self.state
                 .invalidate_devices
@@ -916,7 +917,7 @@ impl WindowsWindowInner {
                 // SetWindowPos may not send WM_SIZE for maximized windows in some cases,
                 // so we manually update the size to ensure proper rendering
                 let device_size = size(DevicePixels(width), DevicePixels(height));
-                self.handle_size_change(device_size, new_scale_factor, true);
+                self.handle_size_change(device_size, new_scale_factor);
             }
         } else {
             // For non-maximized windows, use the suggested RECT from the system
