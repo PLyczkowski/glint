@@ -96,7 +96,7 @@ mod tests {
         let _guard = crate::testing::lock();
         cx.update(|cx| {
             crate::testing::init(cx);
-            assert_eq!(settings(cx).theme, Theme::System);
+            assert_eq!(settings(cx).theme, Theme::Light);
             update(cx, |s| s.theme = Theme::Dark);
             assert_eq!(settings(cx).theme, Theme::Dark);
             assert!(theme::tokens(cx).dark, "the tokens follow the setting");

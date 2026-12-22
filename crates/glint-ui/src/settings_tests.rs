@@ -44,7 +44,7 @@ fn reset_asks_first_and_only_a_yes_restores_the_defaults(cx: &mut TestAppContext
     click(&mut visual, "settings-button-about-reset");
     click(&mut visual, "confirm-ok");
     let s = settings(&mut visual);
-    assert_eq!((s.theme, s.show_hidden), (Theme::System, false));
+    assert_eq!((s.theme, s.show_hidden), (Theme::Light, false));
     // The dialog under it is still Settings.
     visual.update(|window, cx| assert!(window.has_active_dialog(cx)));
 }

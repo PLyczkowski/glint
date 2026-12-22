@@ -33,7 +33,7 @@
 ## What Slate Files changes
 
 - **Compact, flat desktop chrome:** Streamlined 36 px top bar with a top-left sidebar toggle, hamburger menu, **New folder** and **Tools** menus on the left, open drag space in the center, and **View** dropdown + view mode controls on the right. The bottom bar is trimmed to half height with a crisp top separator, and the floating bottom action dock is removed.
-- **Solid Dark and Light themes (Dark default):** Unified flat, solid-color Dark and Light palettes with a crisp teal accent and full-width high-contrast list selection borders, removing gradients and tinted washes. Extensible custom JSON themes are supported from Slate's themes folder.
+- **Solid Dark and Light themes (Light default):** Unified flat, solid-color Dark and Light palettes with a crisp teal accent and full-width high-contrast list selection borders, removing gradients and tinted washes. Extensible custom JSON themes are supported from Slate's themes folder.
 - **Sharp visual details:** Hard-cornered Windows-yellow folder icons across all views (including live folder preview pockets in grid view), subtle alternating row stripes, 12 px trailing list padding, active-pane edge indicators, and a **Crisp** pixel-snapped text rendering option alongside **Smooth**.
 - **Per-pane navigation bar:** Each pane gets its own navigation buttons, breadcrumb address bar, and search box directly below its tab strip and above its column headers.
 - **Cleaner defaults for dense browsing:** Folder header banner, folder open/tab transition animations, inline folder peek on hover, color labels, Escape-to-minimize, and the automatic cross-pane compare banner are all gated behind Settings toggles (off by default).

@@ -29,7 +29,7 @@ const DEFAULT_EXCLUSIONS: &str = concat!(
 fn expected_default_json() -> String {
     let settings = format!(
         concat!(
-            r#"{{"theme":"dark","backdrop":"mica","accent":"glint","fontSize":"medium","#,
+            r#"{{"theme":"light","backdrop":"mica","accent":"glint","fontSize":"medium","#,
             r#""showLineNumbers":true,"maxResults":10000,"#,
             r#""editorPath":"","exclusions":{},"saveSearchHistory":true,"#,
             r#""maxHistoryItems":1000,"startFolder":"home","restoreTabs":true,"showHidden":false,"#,
@@ -73,7 +73,7 @@ fn default_state_serializes_to_what_the_old_app_saved() {
 #[test]
 fn default_settings_values() {
     let s = Settings::default();
-    assert_eq!(s.theme, Theme::Dark);
+    assert_eq!(s.theme, Theme::Light);
     assert_eq!(s.max_results, Some(10000));
     assert_eq!(s.max_history_items, 1000);
     assert_eq!(s.exclusions.len(), 14 + 8 + 8 + 5 + 5 + 3);

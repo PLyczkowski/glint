@@ -615,8 +615,6 @@ fn a_segmented_choice_marks_the_chosen_option_and_writes_the_setting(cx: &mut Te
         window.find("settings-choice-theme").role()
     });
     assert_eq!(role, Some(Role::RadioGroup));
-    assert_eq!(settings(&mut visual).theme, Theme::Dark);
-    click(&mut visual, "settings-choice-theme-0");
     assert_eq!(settings(&mut visual).theme, Theme::Light);
     click(&mut visual, "settings-choice-theme-1");
     assert_eq!(settings(&mut visual).theme, Theme::Dark);

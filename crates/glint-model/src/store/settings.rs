@@ -240,7 +240,7 @@ pub struct ColumnWidths {
 /// written only once it differs from the default.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
-    /// The interface theme, `System` by default.
+    /// The interface theme, `Light` by default.
     pub theme: Theme,
     /// Optional named color scheme (built-in like `"slate"`, or a custom `<id>.json` in the themes folder).
     /// `None` uses the default Light/Dark/System palette. Not written while `None`.
@@ -610,7 +610,7 @@ impl Default for Settings {
     fn default() -> Self {
         let strings = |items: &[&str]| items.iter().map(|s| (*s).to_string()).collect::<Vec<String>>();
         Settings {
-            theme: Theme::Dark,
+            theme: Theme::Light,
             color_scheme: None,
             backdrop: Backdrop::Mica,
             accent: Accent::Glint,
