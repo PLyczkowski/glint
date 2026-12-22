@@ -250,9 +250,12 @@ fn parse(json: &str) -> Result<(u64, Vec<(String, u64)>), Error> {
     Ok((root.size, sizes))
 }
 
+/// A folder's total size, the size of each item in it, and how many files each folder in it holds.
+type IndexSizes = (u64, Vec<(String, u64)>, Vec<(String, u64)>);
+
 /// The index's answer for `path`, if its service runs and has the folder. Junctions and links are
 /// resolved first: the index knows each folder by its real path.
-fn index_sizes(path: &str) -> Option<(u64, Vec<(String, u64)>, Vec<(String, u64)>)> {
+fn index_sizes(path: &str) -> Option<IndexSizes> {
     let real = std::fs::canonicalize(path).ok()?;
     let sizes = glint_index::client::sizes_of(&real, false).ok()?;
     let file_counts = if !sizes.file_counts.is_empty() || sizes.sizes.is_empty() {

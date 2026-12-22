@@ -213,16 +213,14 @@ impl Explorer {
             Some(loc) => (loc, false),
             None => self.new_tab_location(cx),
         };
-        let view = if custom && super::model::Prefs::one(cx, |s| s.folder.per_folder_views) {
+        let view = (custom && super::model::Prefs::one(cx, |s| s.folder.per_folder_views)).then(|| {
             let active_view = self.active_tab().map_or(ViewMode::List, |t| t.view);
-            Some(if active_view == ViewMode::Grid {
+            if active_view == ViewMode::Grid {
                 ViewMode::List
             } else {
                 active_view
-            })
-        } else {
-            None
-        };
+            }
+        });
         let id = self.add_tab(location, self.active_pane, None, None, None);
         if let (Some(view), Some(tab)) = (view, self.tabs.get_mut(&id)) {
             tab.view = view;
@@ -246,11 +244,7 @@ impl Explorer {
         };
         let per_folder = super::model::Prefs::one(cx, |s| s.folder.per_folder_views);
         let active_view = self.active_tab().map_or(ViewMode::List, |t| t.view);
-        let view = if per_folder && active_view == ViewMode::Grid {
-            Some(ViewMode::List)
-        } else {
-            None
-        };
+        let view = (per_folder && active_view == ViewMode::Grid).then_some(ViewMode::List);
         let added = self.add_tab(location, pane, Some(after), Some(from), None);
         if let (Some(view), Some(tab)) = (view, self.tabs.get_mut(&added)) {
             tab.view = view;

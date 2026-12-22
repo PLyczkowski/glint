@@ -361,10 +361,10 @@ fn is_picture_or_video_path(path: &Path) -> bool {
 /// Resolves the `SystemIconId` for `path`: per-path on disk for directories, drives, shortcuts, executables,
 /// and icon files, and cached by lowercased extension with zero disk I/O for all other regular files.
 fn system_icon_id_for(path: &Path) -> Option<SystemIconId> {
+    static EXT_IDS: OnceLock<Mutex<HashMap<String, Option<SystemIconId>>>> = OnceLock::new();
     if is_per_instance_shell_icon(path) || path.is_dir() {
         return SystemIconId::of_path(path);
     }
-    static EXT_IDS: OnceLock<Mutex<HashMap<String, Option<SystemIconId>>>> = OnceLock::new();
     let key = path
         .extension()
         .and_then(|e| e.to_str())

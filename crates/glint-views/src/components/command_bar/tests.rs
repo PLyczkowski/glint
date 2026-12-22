@@ -1216,7 +1216,7 @@ fn what_each_fold_hides(cx: &mut TestAppContext) {
         };
         there(&views, Fold::Views);
         // View is always a dropdown menu in the top bar.
-        assert!(!shown(&mut rig, &["view-menu"]).is_empty());
+        assert_ne!(shown(&mut rig, &["view-menu"]), [] as [&str; 0]);
         // The words go last, a menu's after a plain button's.
         assert_eq!(
             rig.wide("new-folder") == new,
@@ -2058,7 +2058,7 @@ fn the_other_panes_buttons_and_compare_come_only_when_they_apply(cx: &mut TestAp
     rig.act(Explorer::switch_pane);
     rig.select(&["C:\\Work\\todo.txt"]);
     // A file with no namesake over there: nothing to compare, and Copy/Move to other pane are disabled.
-    assert!(shown(&mut rig, &ids).is_empty());
+    assert_eq!(shown(&mut rig, &ids), [] as [&str; 0]);
     rig.select(&["C:\\Work\\notes.txt"]);
     assert_eq!(shown(&mut rig, &ids), ["compare"]);
     testing::set_rtl(false);

@@ -2388,7 +2388,7 @@ fn pinned_tab_locks_its_folder_and_opens_navigations_in_a_new_tab(cx: &mut TestA
     // Pinning clears Back/Forward history to other folders so Back won't leave the pinned folder.
     assert_eq!(h.history(cx).0, ["C:\\b"]);
     h.run(cx, |e, cx| e.toggle_pin_tab(pinned_id, cx));
-    assert!(h.history(cx).0.is_empty());
+    assert_eq!(h.history(cx).0, [] as [String; 0]);
 
     // Navigating to the same folder (even in another case) stays in the pinned tab without spawning a duplicate.
     assert!(h.go(cx, "c:\\a\\"));

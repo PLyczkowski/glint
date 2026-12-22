@@ -211,6 +211,10 @@ impl SettingsView {
 
     /// Settings over `backend`, on the page with `section` ("settings-about") or the Overview. `store` is whether this
     /// is the Microsoft Store's copy.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "makes each box and panel of the window once, in order"
+    )]
     pub fn new(
         backend: Arc<dyn Backend>,
         store: bool,

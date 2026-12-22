@@ -52,7 +52,7 @@ fn visible_span(visible: &[(ColumnId, f32)], gap: f32) -> f32 {
         return 0.;
     }
     let widths: f32 = visible.iter().map(|&(_, w)| w).sum();
-    widths + gap * (visible.len().saturating_sub(1) as f32)
+    widths + gap * nearest_f32(visible.len().saturating_sub(1))
 }
 
 /// Screen-space horizontal offset for the actively dragged column relative to its current layout slot.
@@ -208,7 +208,7 @@ impl FileList {
 
     /// A header cell: a button that sorts by `key`, with the arrow when it is the sort, and drag-to-reorder
     /// when `column` is set.
-    #[allow(clippy::too_many_arguments)]
+    #[expect(clippy::too_many_arguments, reason = "each is one thing the cell shows or does")]
     fn sort_cell(
         key: SortKey,
         label: &SharedString,

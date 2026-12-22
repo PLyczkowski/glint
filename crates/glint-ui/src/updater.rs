@@ -76,20 +76,17 @@ pub(crate) fn init(
     auto: bool,
 ) -> Entity<Updater> {
     let mut config = Config::for_app(started_in_tray);
-    let launcher: Arc<dyn Launcher> = match dry_run() {
-        Some(version) => {
-            eprintln!("glint: updater dry run as version {version}: nothing is installed");
-            config.current = version;
-            config.policy = Policy::SelfUpdating;
-            config.sibling = None;
-            Arc::new(DryRun)
-        }
-        None => {
-            // Custom fork build: disable upstream shadijhade/glint update checks and prompts so upstream releases
-            // never overwrite local customizations.
-            config.policy = Policy::Off;
-            Arc::new(Windows)
-        }
+    let launcher: Arc<dyn Launcher> = if let Some(version) = dry_run() {
+        eprintln!("glint: updater dry run as version {version}: nothing is installed");
+        config.current = version;
+        config.policy = Policy::SelfUpdating;
+        config.sibling = None;
+        Arc::new(DryRun)
+    } else {
+        // Custom fork build: disable upstream shadijhade/glint update checks and prompts so upstream releases
+        // never overwrite local customizations.
+        config.policy = Policy::Off;
+        Arc::new(Windows)
     };
     let updater = cx.new(|_| {
         let mut updater = Updater::new(source, launcher, hooks, config);

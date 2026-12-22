@@ -39,6 +39,7 @@ impl Explorer {
     }
 
     /// Puts `workspace`'s layout on screen. Returns `false`, changing nothing, when it has no tabs at all.
+    #[expect(clippy::too_many_lines, reason = "the layout is put up in one go, step after step")]
     pub fn apply_workspace(&mut self, workspace: &Workspace, cx: &mut Context<Self>) -> bool {
         let wanted: Vec<(usize, &SessionPane)> = workspace
             .session

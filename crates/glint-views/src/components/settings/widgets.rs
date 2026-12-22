@@ -325,12 +325,12 @@ pub fn segmented<T: PartialEq + Clone + 'static>(
             let chosen = &option == current;
             let on_change = on_change.clone();
             let chosen_bg = if t.aurora { t.background } else { t.selected };
-            let chosen_fg = if t.aurora { t.foreground } else { t.primary_foreground };
+            let chosen_text = if t.aurora { t.foreground } else { t.primary_foreground };
             Button::new(id(&["settings-choice", slot, &i.to_string()]))
                 .custom(
                     ButtonCustomVariant::new(cx)
                         .color(if chosen { chosen_bg } else { t.background.opacity(0.) })
-                        .foreground(if chosen { chosen_fg } else { t.muted_foreground })
+                        .foreground(if chosen { chosen_text } else { t.muted_foreground })
                         .hover(if chosen { chosen_bg } else { t.accent })
                         .active(if chosen { chosen_bg } else { t.accent }),
                 )

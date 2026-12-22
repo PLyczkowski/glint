@@ -238,6 +238,10 @@ pub struct ColumnWidths {
 /// Glint's settings. They are saved flat, in the order of the `lenient_deserialize!` list below, whichever group a
 /// switch is kept in here (`Serialize` is written out for that). Clean up's group is the one object, `cleanup`,
 /// written only once it differs from the default.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is a switch of its own that a person turns on or off"
+)]
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
     /// The interface theme, `Light` by default.
@@ -607,6 +611,7 @@ fn default_exclusions() -> Vec<String> {
 }
 
 impl Default for Settings {
+    #[expect(clippy::too_many_lines, reason = "a plain list, one line for each setting")]
     fn default() -> Self {
         let strings = |items: &[&str]| items.iter().map(|s| (*s).to_string()).collect::<Vec<String>>();
         Settings {
@@ -747,6 +752,10 @@ where
 }
 
 impl Serialize for Settings {
+    #[expect(
+        clippy::too_many_lines,
+        reason = "a plain list, in the order the settings are saved in"
+    )]
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         use serde::ser::SerializeStruct as _;
         let chosen = [

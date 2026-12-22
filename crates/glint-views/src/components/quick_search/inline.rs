@@ -42,13 +42,11 @@ impl QuickSearch {
                 InputEvent::Focus => {
                     this.open_inline(window, cx);
                 }
-                InputEvent::Blur => {
-                    if this.inline_open {
-                        this.inline_open = false;
-                        cx.notify();
-                    }
+                InputEvent::Blur if this.inline_open => {
+                    this.inline_open = false;
+                    cx.notify();
                 }
-                _ => {}
+                InputEvent::Blur | InputEvent::PressEnter { .. } => {}
             }),
         );
         subscriptions.push(cx.observe_global::<crate::persistence::Persistence>(|this, cx| {
@@ -199,13 +197,11 @@ impl QuickSearch {
     /// Floating Quick Search results panel anchored directly beneath the 360 px top-bar Find field.
     fn inline_dropdown(&self, t: &theme::Tokens, typed: bool, count: usize, cx: &mut Context<Self>) -> AnyElement {
         let plain = self.plain_filters(t, cx);
-        let list_h = if count > 0 {
+        let list_h = (count > 0).then(|| {
             let rows_h = (f32::from(u16::try_from(count).unwrap_or(u16::MAX)) * ROW_HEIGHT).min(MAX_LIST_HEIGHT);
             let heading_h = if !typed && !self.recent.is_empty() { 28. } else { 0. };
-            Some(px(rows_h + heading_h + 12.))
-        } else {
-            None
-        };
+            px(rows_h + heading_h + 12.)
+        });
         let results = self.results(t, typed, count, cx);
         let results_wrap = match list_h {
             Some(h) => div().h(h).w_full().flex().flex_col().child(results),

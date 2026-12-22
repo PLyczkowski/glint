@@ -316,6 +316,10 @@ pub(crate) struct Diffs {
 pub(crate) type WhereOf = RelativeTo;
 
 /// What `uniform_list` draws a frame from, kept in an `Rc` because its callback outlives `render`.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is a separate fact the rows are drawn from"
+)]
 pub(crate) struct Frame {
     pub rows: Rows,
     pub selected: Selection,
@@ -1433,6 +1437,7 @@ impl FileList {
 }
 
 impl Render for FileList {
+    #[expect(clippy::too_many_lines, reason = "one tree of elements, top to bottom")]
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let _span = crate::perf::span("file list");
         let t: Tokens = theme::tokens(cx).clone();

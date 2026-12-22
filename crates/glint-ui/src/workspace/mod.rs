@@ -211,6 +211,10 @@ impl Workspace {
     }
 
     /// Builds the window's views, their wiring, and the window's place in core's window list.
+    #[expect(
+        clippy::missing_panics_doc,
+        reason = "the core is checked for right before the one `expect`"
+    )]
     pub(crate) fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut subscriptions = Vec::new();
         // Windows switched between light and dark: the "System" theme follows it.

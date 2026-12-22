@@ -243,6 +243,10 @@ impl SettingsView {
         })
     }
 
+    #[expect(
+        clippy::too_many_lines,
+        reason = "a plain list, one entry for each setting on the page"
+    )]
     fn appearance(s: &Settings, t: &theme::Tokens, cx: &mut Context<Self>) -> AnyElement {
         let mica_missing = s.backdrop == Backdrop::Mica && !theme::backdrop_on(cx);
         let rows = vec![
@@ -526,6 +530,10 @@ impl SettingsView {
     }
 
     /// How a folder is listed.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "a plain list, one entry for each setting on the page"
+    )]
     fn listing_rows(&self, s: &Settings, t: &theme::Tokens, cx: &App) -> Vec<AnyElement> {
         vec![
             Self::flag(

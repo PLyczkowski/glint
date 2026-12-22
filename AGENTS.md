@@ -51,6 +51,7 @@ Pass `-SkipBuild` to re-capture/re-composite without rebuilding the debug binary
 Run the checks relevant to your change (see [`CONTRIBUTING.md#checks`](CONTRIBUTING.md#checks)):
 - `cargo fmt --all -- --check`
 - `cargo clippy --workspace --all-targets -- -D warnings` (and `cargo clippy --workspace -- -D warnings` for shipped code)
+- Clippy is only clean on the current stable Rust, which CI uses; an older one reports hundreds of false or since-dropped lints. If `rustup check` says stable is behind, lint with a newer toolchain installed beside it, in its own target folder: `cargo +1.100.1 clippy --target-dir .tmp/target-lint ...`
 - `cargo test` for the affected crates (or `--workspace`)
 - `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --document-private-items` when changing docs/comments
 - `node scripts/check-imports.mjs` when adding or changing Win32 API calls

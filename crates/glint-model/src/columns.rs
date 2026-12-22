@@ -565,7 +565,7 @@ pub fn format_count(count: u64) -> String {
         count.to_string()
     } else if count < 10_000 {
         let tenths = (count + 50) / 100;
-        if tenths % 10 == 0 {
+        if tenths.is_multiple_of(10) {
             format!("{}K", tenths / 10)
         } else {
             format!("{}.{}K", tenths / 10, tenths % 10)
@@ -574,7 +574,7 @@ pub fn format_count(count: u64) -> String {
         format!("{}K", (count + 500) / 1_000)
     } else if count < 10_000_000 {
         let tenths = (count + 50_000) / 100_000;
-        if tenths % 10 == 0 {
+        if tenths.is_multiple_of(10) {
             format!("{}M", tenths / 10)
         } else {
             format!("{}.{}M", tenths / 10, tenths % 10)

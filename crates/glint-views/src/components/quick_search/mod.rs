@@ -151,6 +151,7 @@ struct Progress {
 }
 
 /// The Quick Search window's content.
+#[expect(clippy::struct_excessive_bools, reason = "each is a separate fact about the window")]
 pub struct QuickSearch {
     source: Rc<dyn Source>,
     input: Entity<InputState>,
